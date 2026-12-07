@@ -128,29 +128,6 @@ export interface AppearanceState {
   visibleFocusRing: boolean;
 }
 
-export interface WidgetVisibility {
-  clock: boolean;
-  weather: boolean;
-  news: boolean;
-  calendar: boolean;
-  tools: boolean;
-}
-
-export interface UserProfile {
-  fullName: string;
-  email?: string;
-  mobile?: string;
-  bio?: string;
-  // فیلدهای قدیمی کافی‌نت (برای سازگاری با داده‌های قبلی نگه داشته می‌شوند)
-  nationalCode?: string;
-  specialty?: string;
-  jobTitle?: string;
-  storeName?: string;
-  storePhone?: string;
-  storeAddress?: string;
-  licenseNumber?: string;
-}
-
 export interface AppSettings {
   backgroundUrl: string;
   userName: string;
@@ -163,8 +140,6 @@ export interface AppSettings {
   bgOpacity?: number; // Background opacity: 0 to 100
   bgBlur?: number; // Background blur: 0 to 20px
   appearance?: AppearanceState;
-  widgets?: WidgetVisibility; // نمایش/پنهان کردن ویجت‌های صفحه اصلی
-  cafeToolsEnabled?: boolean; // نمایش منوی ابزارهای تکمیلی قدیمی
 }
 
 export interface User {

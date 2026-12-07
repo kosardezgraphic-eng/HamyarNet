@@ -21,8 +21,8 @@ const INITIAL_NOTES: Note[] = [
   },
   {
       id: 'n2',
-      title: 'خوش آمدید به همیار وب',
-      content: 'این یادداشت نمونه است. از اینجا می‌توانید یادداشت‌های شخصی خود را بنویسید و با تگ مخاطب مرتبط کنید.',
+      title: 'رمز وای‌فای مشتریان',
+      content: 'SSID: NetCafe_Guest\nPass: @Net1404!',
       color: 'yellow',
       updatedAt: '۰۹:۱۵'
   }
@@ -167,7 +167,7 @@ const NotesWidget: React.FC = () => {
                <input 
                  value={searchQuery}
                  onChange={(e) => setSearchQuery(e.target.value)}
-                 placeholder="جستجو در متن یا نام مخاطب..."
+                 placeholder="جستجو در متن یا نام مشتری..."
                  className="w-full bg-white/5 border border-white/10 rounded-xl py-2 pr-9 pl-3 text-xs focus:outline-none focus:border-yellow-500/50 transition-colors"
                />
             </div>
@@ -241,7 +241,7 @@ const NotesWidget: React.FC = () => {
                     onChange={e => setEditContactId(e.target.value)}
                     className="bg-transparent text-[10px] font-bold focus:outline-none appearance-none cursor-pointer"
                 >
-                    <option value="" className="bg-slate-800">تگ مخاطب...</option>
+                    <option value="" className="bg-slate-800">تگ مشتری...</option>
                     {contacts.map(c => <option key={c.id} value={c.id} className="bg-slate-800">{c.name}</option>)}
                 </select>
               </div>

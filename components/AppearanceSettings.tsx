@@ -1015,48 +1015,21 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                       </div>
                     )}
                     {currentAppearance.bgType === 'custom' && (
-                      <div className="space-y-3">
-                        <label className="flex items-center justify-center gap-3 border border-dashed border-black/20 dark:border-white/20 rounded-xl py-4 bg-black/5 dark:bg-white/5 cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all">
-                          <Upload size={18} className="text-blue-500" />
-                          <span className="text-xs font-bold">بارگذاری عکس دلخواه</span>
-                          <input
-                            type="file" accept="image/*" className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                const reader = new FileReader();
-                                reader.onload = () => typeof reader.result === 'string' && updateAppearanceState({ bgImageUrl: reader.result });
-                                reader.readAsDataURL(file);
-                              }
-                            }}
-                          />
-                        </label>
-                        <div>
-                          <p className="text-[10px] font-bold opacity-60 mb-2">یا یکی از پس‌زمینه‌های آماده را انتخاب کنید:</p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {[
-                              { label: 'طبیعت ۱', url: 'backgrounds/scenic1.jpg' },
-                              { label: 'طبیعت ۲', url: 'backgrounds/scenic2.jpg' },
-                              { label: 'طبیعت ۳', url: 'backgrounds/scenic3.jpg' },
-                              { label: 'طبیعت ۴', url: 'backgrounds/scenic4.jpg' },
-                              { label: 'طبیعت ۵', url: 'backgrounds/scenic5.jpg' },
-                              { label: 'طبیعت ۶', url: 'backgrounds/scenic6.jpg' },
-                            ].map(preset => (
-                              <button
-                                key={preset.url}
-                                onClick={() => updateAppearanceState({ bgImageUrl: preset.url })}
-                                className={`relative h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer group ${
-                                  currentAppearance.bgImageUrl === preset.url ? 'border-blue-500 ring-2 ring-blue-500/30 scale-[1.03]' : 'border-black/10 dark:border-white/10 hover:border-blue-400/50'
-                                }`}
-                                title={preset.label}
-                              >
-                                <img src={preset.url} alt={preset.label} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" loading="lazy" />
-                                <span className="absolute bottom-1 right-1.5 text-[9px] font-bold text-white drop-shadow-md">{preset.label}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+                      <label className="flex items-center justify-center gap-3 border border-dashed border-black/20 dark:border-white/20 rounded-xl py-4 bg-black/5 dark:bg-white/5 cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-all">
+                        <Upload size={18} className="text-blue-500" />
+                        <span className="text-xs font-bold">بارگذاری عکس دلخواه</span>
+                        <input 
+                          type="file" accept="image/*" className="hidden" 
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              const reader = new FileReader();
+                              reader.onload = () => typeof reader.result === 'string' && updateAppearanceState({ bgImageUrl: reader.result });
+                              reader.readAsDataURL(file);
+                            }
+                          }}
+                        />
+                      </label>
                     )}
                   </div>
                 )}

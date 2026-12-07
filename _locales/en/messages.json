@@ -1,10 +1,10 @@
 {
   "appName": {
-    "message": "Hamyar Web",
+    "message": "NetCafe Pro Assistant",
     "description": "Extension Name"
   },
   "appDesc": {
-    "message": "Persian start page with quick access to popular Iranian websites, smart search, Jalali clock & calendar and personal tools.",
+    "message": "Specialized dashboard for NetCafe service management, quick links, and smart tools.",
     "description": "Extension Description"
   }
 }

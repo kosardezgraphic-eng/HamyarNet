@@ -3,18 +3,22 @@ import { Bell, Newspaper, ExternalLink, RefreshCw, Loader2, Sparkles, Filter, Cr
 import { toJalali } from '../utils/jalali';
 
 const keywords = [
-  "اقتصاد",
-  "ورزش",
-  "فناوری",
-  "فرهنگ",
-  "سیاسی",
-  "اجتماعی",
-  "سلامت",
-  "آموزش",
-  "بازار",
-  "دلار",
-  "طلا",
-  "بورس"
+  "یارانه",
+  "کالابرگ",
+  "سهام عدالت",
+  "استخدام",
+  "آزمون",
+  "وام",
+  "ثبت نام",
+  "ثبتنام",
+  "تامین اجتماعی",
+  "مالیات",
+  "گذرنامه",
+  "کارت ملی",
+  "بازنشستگان",
+  "وام ازدواج",
+  "وام فرزندآوری",
+  "نهضت ملی مسکن"
 ];
 
 interface NewsItem {
@@ -82,7 +86,7 @@ export default function NewsWidget() {
         }
       } catch (error) {
         // Quietly fallback
-        console.log("Hamyar News: Backend news route is currently restricted. Using local offline cache or direct fetch.");
+        console.log("Cafenet News: Backend announcements route is currently restricted. Using local offline cache or direct fetch.");
       }
     }
 
@@ -163,27 +167,27 @@ export default function NewsWidget() {
 
       fetchedData = [
         {
-          title: "آخرین خبرهای روز ایران و جهان را در یک نگاه دنبال کنید",
-          description: "مهم‌ترین تیترهای امروز از خبرگزاری‌های معتبر کشور؛ برای خواندن متن کامل هر خبر روی آن کلیک کنید.",
-          link: "https://www.khabaronline.ir/",
+          title: "آغاز ثبت نام مرحله جدید طرح ملی مسکن (مسکن حمایتی و نهضت ملی مسکن)",
+          description: "جزئیات آغاز مرحله جدید ثبت‌نام نهضت ملی مسکن و شرایط متقاضیان مجرد و سرپرست خانوار اعلام شد. داوطلبان می‌توانند با مراجعه به سایت مسکن ثبت نام نمایند.",
+          link: "https://www.tasnimnews.com/",
           pubDate: getPastDate(0)
         },
         {
-          title: "نوسان‌های بازار ارز و طلا؛ آخرین قیمت‌ها و تحلیل‌های اقتصادی روز",
-          description: "جدیدترین گزارش‌های اقتصادی و تغییرات قیمت دلار، طلا، سکه و شاخص بورس را در بخش اخبار اقتصادی دنبال کنید.",
-          link: "https://donya-e-eqtesad.com/",
+          title: "جدول جدید زمان‌بندی واریز یارانه معیشتی و نحوه فعال‌سازی اعتبار کالابرگ الکترونیکی",
+          description: "سازمان هدفمندسازی یارانه‌ها جدول زمان‌بندی واریز دهک‌های مختلف درآمدی و شرایط استفاده از یارانه نقدی تشویقی را با افزایش ۱۲۰ هزار تومانی کالابرگ اعلام کرد.",
+          link: "https://www.isna.ir/",
           pubDate: getPastDate(1)
         },
         {
-          title: "نتایج و حواشی مهم ورزشی؛ پوشش زنده مسابقات و اخبار تیم‌های ملی",
-          description: "آخرین اخبار فوتبال، والیبال و سایر رشته‌های ورزشی به همراه گزارش‌های تحلیلی و نتایج زنده مسابقات.",
-          link: "https://www.varzesh3.com/",
+          title: "آغاز ثبت‌نام وام قرض‌الحسنه ازدواج و فرزندآوری با تسهیل ضامن و بازپرداخت ۷ تا ۱۰ ساله",
+          description: "بانک مرکزی دستورالعمل جدید اعطای تسهیلات ازدواج و فرزندآوری را منتشر کرد. متقاضیان می‌توانند در سامانه رسمی ثبت نام و بانک عامل خود را تعیین کنند.",
+          link: "https://www.tasnimnews.com/",
           pubDate: getPastDate(2)
         }
       ];
     }
 
-    // The backend /api/announcements endpoint already returns curated general news items.
+    // The backend /api/announcements endpoint already filters items perfectly based on NetCafe keywords.
     // Assigning the data directly avoids redundant client-side filters that might fail on spacing or Persian ZWNJ characters.
     setNews(fetchedData);
     setLoading(false);
@@ -245,8 +249,8 @@ export default function NewsWidget() {
         item.description?.includes(activeKeyword)
       );
 
-  // Grouped pills for general news categories
-  const quickFilterPills = ["همه", "اقتصاد", "ورزش", "فناوری", "فرهنگ", "سیاسی"];
+  // Grouped pills for standard NetCafe workflows
+  const quickFilterPills = ["همه", "یارانه", "وام", "استخدام", "مسکن", "مالیات"];
 
   if (loading) {
     return (
@@ -254,7 +258,7 @@ export default function NewsWidget() {
         <div className="absolute inset-0 bg-slate-950/20 backdrop-blur-[4px] z-0"></div>
         <div className="relative z-10 flex flex-col items-center gap-3">
           <Loader2 size={32} className="animate-spin text-blue-400" />
-          <p className="text-sm font-medium text-white/75 font-[Vazirmatn]">در حال دریافت آخرین اخبار...</p>
+          <p className="text-sm font-medium text-white/75 font-[Vazirmatn]">در حال دریافت اخبار خدمات کافی‌نت...</p>
         </div>
       </div>
     );
@@ -275,8 +279,8 @@ export default function NewsWidget() {
             <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>
           </div>
           <div>
-            <h3 className="font-black text-[13px] text-white">آخرین اخبار</h3>
-            <p className="text-[10px] text-white/50">خبرهای روز ایران و جهان</p>
+            <h3 className="font-black text-[13px] text-white">اخبار و اطلاعیه‌های کافی‌نت</h3>
+            <p className="text-[10px] text-white/50">رصد لحظه‌ای سامانه‌های دولتی</p>
           </div>
         </div>
         
@@ -363,7 +367,7 @@ export default function NewsWidget() {
 
       {/* Footer info branding context */}
       <div className="text-[9px] text-center text-white/30 border-t border-white/5 pt-2 relative z-10">
-        به‌روزرسانی خودکار از خبرگزاری‌های معتبر کشور
+        جستجوی کلمات کلیدی کافی‌نت | استعلام مداوم خبرگزاری‌های رسمی
       </div>
     </div>
   );

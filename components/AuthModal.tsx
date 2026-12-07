@@ -13,7 +13,7 @@ const DEFAULT_ADMIN: UserType = {
     id: 'default_admin',
     fullName: 'مدیر سیستم',
     mobile: 'admin',
-    storeName: 'همیار وب',
+    storeName: 'کافی‌نت پرو',
     password: 'admin',
     role: 'admin',
     isGoogleAuth: false
@@ -177,7 +177,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                             id: 'visitor_' + regData.visitor.mobile,
                             fullName: regData.visitor.fullName,
                             mobile: regData.visitor.mobile,
-                            storeName: 'حساب کاربری همیار وب',
+                            storeName: 'پورتال مشتریان کافی‌نت',
                             role: 'visitor',
                             isGoogleAuth: false
                         };
@@ -217,7 +217,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                 id: 'visitor_' + username,
                 fullName: offlineVisitor.fullName,
                 mobile: username,
-                storeName: 'حساب مهمان همیار وب',
+                storeName: 'پورتال آفلاین کافی‌نت',
                 role: 'visitor',
                 isGoogleAuth: false
             };
@@ -327,7 +327,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
             id: 'google_' + user.uid, 
             fullName: user.displayName || 'کاربر گوگل', 
             mobile: '09120000000', 
-            storeName: 'همیار وب',
+            storeName: 'کافی‌نت گوگل', 
             isGoogleAuth: true,
             role: 'admin' // Enable admin access when logging in with Google
         };
@@ -364,11 +364,11 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
         </button>
         <div className="h-32 bg-gradient-to-r from-blue-600 to-indigo-600 flex items-center justify-center relative overflow-hidden">
             <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
-            <h1 className="text-3xl font-black text-white tracking-tight relative z-10">همیار وب</h1>
+            <h1 className="text-3xl font-black text-white tracking-tight relative z-10">NetCafé Pro</h1>
         </div>
         <div className="p-8">
             <h2 className="text-lg font-bold text-slate-800 text-center mb-6">
-                {mode === 'login' ? 'ورود به همیار وب' : 'ایجاد حساب همیار وب'}
+                {mode === 'login' ? 'درگاه ورود یکپارچه کافی‌نت' : 'ثبت‌نام جدید در کافی‌نت'}
             </h2>
             
             {successMsg ? (
@@ -478,7 +478,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                                         className="text-slate-500 hover:text-slate-700 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer mx-auto"
                                     >
                                         <Compass size={14} />
-                                        ادامه به‌صورت مهمان
+                                        ادامه به عنوان مهمان کافی‌نت
                                     </button>
                                 </div>
                             </div>
@@ -532,7 +532,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                                     className="text-slate-500 hover:text-slate-700 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer mx-auto"
                                 >
                                     <Compass size={14} />
-                                    ادامه به‌صورت مهمان
+                                    ادامه به عنوان مهمان کافی‌نت
                                 </button>
                             </div>
                         </div>
@@ -578,7 +578,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                     )}
                 </div>
             </div>
-            <p className="text-center text-[10px] text-slate-400 mt-6 font-bold">با ورود به برنامه، قوانین و مقررات همیار وب را می‌پذیرید.</p>
+            <p className="text-center text-[10px] text-slate-400 mt-6 font-bold">با ورود به برنامه، قوانین و مقررات NetCafé Pro را می‌پذیرید.</p>
         </div>
       </div>
     </div>

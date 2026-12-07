@@ -33,7 +33,7 @@ const ToolsPanel: React.FC = () => {
           className={`flex-1 min-w-[70px] flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'contacts' ? 'bg-purple-600 text-white shadow-lg' : 'text-white/50 hover:bg-white/5'}`}
         >
           <Users size={14} />
-          مخاطبین
+          مشتریان
         </button>
         <button 
           onClick={() => setActiveTab('notes')}

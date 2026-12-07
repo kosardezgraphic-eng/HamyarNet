@@ -42,7 +42,7 @@ const INITIAL_CONTACTS: Contact[] = [
     id: 'c6',
     name: 'شرکت پارس تکنیک',
     phone: '09120001122',
-    description: 'دوست و همکار - یادداشت‌های مهم'
+    description: 'مشتری شرکتی - فیش حقوقی و لیست بیمه ماهانه کارکنان - تسویه ماهانه'
   },
   {
     id: 'c7',
@@ -151,7 +151,7 @@ const ContactList: React.FC = () => {
 
   const deleteContact = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if(confirm('آیا از حذف این مخاطب اطمینان دارید؟')) {
+    if(confirm('آیا از حذف این مشتری اطمینان دارید؟')) {
       setContacts(contacts.filter(c => c.id !== id));
     }
   };
@@ -204,7 +204,7 @@ const ContactList: React.FC = () => {
       <div className="p-4 border-b border-white/10 flex justify-between items-center bg-purple-500/10">
         <div className="flex items-center gap-2">
            <User className="text-purple-400 w-5 h-5" />
-           <h3 className="font-bold">دفترچه مخاطبین</h3>
+           <h3 className="font-bold">دفترچه مشتریان</h3>
         </div>
         <button
           onClick={openAddModal}
@@ -230,7 +230,7 @@ const ContactList: React.FC = () => {
         {filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center opacity-40 mt-10 gap-2">
               <User size={24} />
-              <p className="text-xs">مخاطبی یافت نشد</p>
+              <p className="text-xs">مشتری یافت نشد</p>
           </div>
         )}
         {filtered.map(c => {
@@ -296,7 +296,7 @@ const ContactList: React.FC = () => {
                             <span className="font-bold">سوابق خدمات و سفارشات ({history.length})</span>
                         </div>
                         {history.length === 0 ? (
-                            <p className="text-[10px] opacity-40 italic">هنوز یادداشتی برای این مخاطب ثبت نشده است.</p>
+                            <p className="text-[10px] opacity-40 italic">هنوز خدمتی برای این مشتری ثبت نشده است.</p>
                         ) : (
                             <div className="space-y-2 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
                                 {history.map(h => (
@@ -338,7 +338,7 @@ const ContactList: React.FC = () => {
       {showAdd && (
         <div className="absolute inset-0 z-50 bg-slate-900/95 flex flex-col p-6 animate-in zoom-in-95 overflow-y-auto">
            <div className="flex justify-between items-center mb-6 shrink-0">
-              <h3 className="text-lg font-bold">{editingContactId ? 'ویرایش اطلاعات مخاطب' : 'افزودن مخاطب جدید'}</h3>
+              <h3 className="text-lg font-bold">{editingContactId ? 'ویرایش اطلاعات مشتری' : 'افزودن مشتری جدید'}</h3>
               <button onClick={() => setShowAdd(false)} className="p-1 hover:bg-white/10 rounded-full"><X /></button>
            </div>
            <div className="space-y-4">
