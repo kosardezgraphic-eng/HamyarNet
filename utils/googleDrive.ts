@@ -30,16 +30,16 @@ export function getBackupPayload() {
   return {
     version: '2.11',
     exportedAt: new Date().toISOString(),
-    appName: 'NetCafe Pro',
+    appName: 'Hamyar Web',
     data: backupData
   };
 }
 
 /**
- * Lists the files matching the name 'netcafe_pro_backup.json' in the user's Google Drive.
+ * Lists the files matching the name 'hamyar_web_backup.json' in the user's Google Drive.
  */
 export async function findBackupFile(accessToken: string): Promise<GoogleDriveBackupFile | null> {
-  const query = encodeURIComponent("name = 'netcafe_pro_backup.json' and trashed = false");
+  const query = encodeURIComponent("name = 'hamyar_web_backup.json' and trashed = false");
   const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,createdTime,modifiedTime)`;
 
   const response = await fetch(url, {
@@ -90,7 +90,7 @@ export async function uploadBackupToGoogleDrive(accessToken: string): Promise<st
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        name: 'netcafe_pro_backup.json',
+        name: 'hamyar_web_backup.json',
         mimeType: 'application/json'
       })
     });
