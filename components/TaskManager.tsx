@@ -53,7 +53,7 @@ const INITIAL_TASKS: Task[] = [
       },
       {
         id: "i3",
-        name: "مشتری تلفنی (رزرو)",
+        name: "تماس با دوست",
         priority: 3,
         cost: "150000",
         completed: false,
@@ -599,7 +599,7 @@ export default function TaskManager() {
         <div className="relative flex items-center">
           <Search size={14} className="absolute right-3 opacity-40" />
           <input
-            placeholder="جستجو در عنوان، مشتری، دسته بندی..."
+            placeholder="جستجو در عنوان، مخاطب، دسته‌بندی..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-white/5 border border-white/10 rounded-xl py-2 pr-9 pl-3 text-[11px] focus:outline-none focus:border-blue-500/50 transition-all"
@@ -1025,7 +1025,7 @@ export default function TaskManager() {
               <div className="space-y-3 animate-in fade-in">
                 <div>
                   <label className="text-[10px] font-bold opacity-50 mb-1 block">
-                    مشتری
+                    مخاطب
                   </label>
                   <select
                     value={simpleContactId}
@@ -1033,7 +1033,7 @@ export default function TaskManager() {
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-xs appearance-none focus:border-blue-500/50 outline-none"
                   >
                     <option value="" className="bg-slate-800">
-                      بدون مشتری
+                      بدون مخاطب
                     </option>
                     {contacts.map((c) => (
                       <option key={c.id} value={c.id} className="bg-slate-800">
@@ -1073,7 +1073,7 @@ export default function TaskManager() {
             {taskType === "project" && (
               <div className="border-t border-white/10 pt-4 animate-in fade-in space-y-3">
                 <h4 className="text-xs font-bold text-purple-300">
-                  مدیریت مشتریان و اولویت‌ها
+                  مدیریت مخاطبین و اولویت‌ها
                 </h4>
 
                 {/* Add Item Form */}
@@ -1081,7 +1081,7 @@ export default function TaskManager() {
                   <div className="grid grid-cols-6 gap-2">
                     <div className="col-span-4">
                       <label className="text-[9px] opacity-50 block mb-1">
-                        انتخاب مشتری
+                        انتخاب مخاطب
                       </label>
                       <select
                         value={subItemContactId}
@@ -1089,7 +1089,7 @@ export default function TaskManager() {
                         className="w-full bg-black/20 border border-white/10 rounded-lg px-2 py-2 text-xs focus:outline-none"
                       >
                         <option value="" className="bg-slate-800">
-                          مشتری جدید / آزاد
+                          مخاطب جدید / آزاد
                         </option>
                         {contacts.map((c) => (
                           <option

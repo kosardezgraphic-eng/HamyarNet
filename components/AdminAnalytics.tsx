@@ -362,7 +362,7 @@ const AdminAnalytics: React.FC<AdminAnalyticsProps> = ({ onClose, theme }) => {
                           })}
                         </svg>
                       </div>
-                      <span className="text-[10px] text-zinc-400 mt-2 text-center">رابط مانیتورینگ متصل به پایگاه داده داخلی NetCafé Pro</span>
+                      <span className="text-[10px] text-zinc-400 mt-2 text-center">رابط مانیتورینگ متصل به پایگاه داده داخلی همیار وب</span>
                     </div>
                   ) : (
                     <div className="py-12 text-center text-xs opacity-40">داده‌ای جهت تحلیل در دست نیست</div>
