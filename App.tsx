@@ -25,9 +25,16 @@ import { googleSignIn, logoutGoogle } from './utils/firebaseAuth';
 import { uploadBackupToGoogleDrive, restoreBackupFromGoogleDrive } from './utils/googleDrive';
 import { syncToFirestore, syncFromFirestore } from './utils/firestoreSync';
 
-const TRENDING_SEARCHES = [
-  'سامانه ثنا', 'ایران خودرو', 'وام ازدواج', 'تامین اجتماعی', 
-  'سهام عدالت', 'سنجش', 'پست پیشتاز', 'سامانه سجاد', 'تعویض پلاک'
+const TRENDING_SITES = [
+  { title: 'دیجی‌کالا', url: 'https://www.digikala.com' },
+  { title: 'ترب', url: 'https://torob.com' },
+  { title: 'دیوار', url: 'https://divar.ir' },
+  { title: 'اسنپ', url: 'https://snapp.ir' },
+  { title: 'تپسی', url: 'https://tapsi.ir' },
+  { title: 'آپارات', url: 'https://www.aparat.com' },
+  { title: 'بلد', url: 'https://balad.ir' },
+  { title: 'نماوا', url: 'https://www.namava.ir' },
+  { title: 'خبرآنلاین', url: 'https://www.khabaronline.ir' }
 ];
 
 declare global {
@@ -811,12 +818,13 @@ const App: React.FC = () => {
                       </div>
                     )}
                     <div>
-                      <span className="text-xs font-bold text-text-muted flex items-center gap-1 mb-3 px-2"><TrendingUp size={12}/> پیشنهادات پرکاربرد</span>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                        {TRENDING_SEARCHES.map((tag, i) => (
-                          <button key={i} onClick={() => handleSuggestionClick(tag)} className="flex items-center gap-2 bg-surface-secondary hover:bg-card-hover border border-border rounded-xl p-3 transition-all text-right group">
-                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-colors"><ArrowUpLeft size={14} /></div>
-                            <span className="text-xs font-bold text-text-secondary group-hover:text-text-primary">{tag}</span>
+                      <span className="text-xs font-bold text-text-muted flex items-center gap-1 mb-3 px-2"><TrendingUp size={12}/> سایت‌های پرطرفدار ایرانی</span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {TRENDING_SITES.map((site) => (
+                          <button key={site.url} onClick={() => window.open(site.url, '_blank', 'noopener,noreferrer')} className="flex items-center gap-2 bg-surface-secondary hover:bg-card-hover border border-border rounded-xl p-2.5 transition-all text-right group min-w-0">
+                            <img src={`https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(site.url)}&sz=32`} alt="" className="w-6 h-6 rounded-md shrink-0" />
+                            <span className="text-xs font-bold text-text-secondary group-hover:text-text-primary truncate">{site.title}</span>
+                            <ArrowUpLeft size={12} className="mr-auto shrink-0 opacity-50 group-hover:opacity-100" />
                           </button>
                         ))}
                       </div>
