@@ -1,0 +1,1 @@
+App.tsx:813:                      <span className="text-xs font-bold text-text-muted flex items-center gap-1 mb-3 px-2"><TrendingUp size={12}/> پیشنهادات پرکاربرد</span>

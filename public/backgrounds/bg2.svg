@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="100%" height="100%">
+  <!-- Palette 2: Sunset Gold, Amber & Saffron (Sharp, Zero Blur) -->
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14070a" />
+      <stop offset="100%" stop-color="#050204" />
+    </linearGradient>
+    <!-- Geometric Grid -->
+    <pattern id="grid2" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#ea580c" stroke-width="0.8" stroke-opacity="0.1"/>
+      <circle cx="40" cy="40" r="1" fill="#f97316" fill-opacity="0.15"/>
+    </pattern>
+  </defs>
+
+  <!-- Base background -->
+  <rect width="1920" height="1080" fill="url(#bgGrad2)"/>
+  
+  <!-- Crisp Sharp Vector Grid -->
+  <rect width="1920" height="1080" fill="url(#grid2)" />
+
+  <!-- Sharp rays and intersecting geometric lines (0% blur) -->
+  <g stroke="#f97316" stroke-opacity="0.18" stroke-width="1" fill="none">
+    <!-- Starburst/Sunburst of clean sharp lines from the top right -->
+    <line x1="1920" y1="0" x2="0" y2="200" />
+    <line x1="1920" y1="0" x2="0" y2="400" />
+    <line x1="1920" y1="0" x2="0" y2="600" />
+    <line x1="1920" y1="0" x2="0" y2="800" />
+    <line x1="1920" y1="0" x2="0" y2="1080" />
+    <line x1="1920" y1="0" x2="400" y2="1080" />
+    <line x1="1920" y1="0" x2="800" y2="1080" />
+    <line x1="1920" y1="0" x2="1200" y2="1080" />
+    <line x1="1920" y1="0" x2="1600" y2="1080" />
+  </g>
+
+  <!-- Sharp geometric polygons & stripes with rose/gold highlights -->
+  <g stroke="#f43f5e" stroke-opacity="0.15" stroke-width="1.5" fill="none">
+    <!-- Concentric diamonds in the center -->
+    <polygon points="960,340 1160,540 960,740 760,540" stroke-dasharray="6 6" />
+    <polygon points="960,240 1260,540 960,840 660,540" />
+    <polygon points="960,140 1360,540 960,940 560,540" stroke-dasharray="12 6" />
+  </g>
+
+  <!-- Solid clean overlays -->
+  <g fill="#ea580c" fill-opacity="0.04" stroke="#f59e0b" stroke-opacity="0.12" stroke-width="1">
+    <!-- Isometric blocks or stripes -->
+    <polygon points="0,0 200,0 0,200" />
+    <polygon points="1920,1080 1720,1080 1920,880" />
+    <polygon points="300,900 450,850 500,950 350,1000" />
+    <polygon points="1600,100 1700,50 1750,150 1650,200" />
+  </g>
+</svg>

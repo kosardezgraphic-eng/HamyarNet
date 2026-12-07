@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile in the CafeNet system",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fullName": { "type": "string" },
+        "mobile": { "type": "string" },
+        "storeName": { "type": "string" },
+        "role": { "type": "string" }
+      },
+      "required": ["id", "fullName", "mobile", "storeName", "role"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Tasks managed by the CafeNet system",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "category": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "contactId": { "type": "string" },
+        "priority": { "type": "integer" },
+        "cost": { "type": "string" },
+        "isPaid": { "type": "boolean" },
+        "remindAt": { "type": "string" },
+        "hasAlarm": { "type": "boolean" }
+      },
+      "required": ["id", "ownerId", "type", "title", "dueDate"]
+    },
+    "UserEvent": {
+      "title": "UserEvent",
+      "description": "Calendar events",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "color": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "title", "startDate", "endDate", "color"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Customer contacts directory",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "nationalCode": { "type": "string" },
+        "description": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "name", "phone"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "System or custom web bookmarks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "url": { "type": "string" },
+        "icon": { "type": "string" },
+        "isCustom": { "type": "boolean" },
+        "type": { "type": "string" },
+        "parentId": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "title", "isCustom", "type"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Quick customer or business notes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "color": { "type": "string" },
+        "contactId": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "title", "content", "updatedAt", "color"]
+    },
+    "ForumPost": {
+      "title": "ForumPost",
+      "description": "Community forum post",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "author": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "likes": { "type": "integer" },
+        "date": { "type": "string" },
+        "views": { "type": "integer" }
+      },
+      "required": ["id", "author", "title", "content", "likes", "date"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "Registered system users and operators"
+    },
+    "tasks": {
+      "schema": "Task",
+      "description": "Tasks and service registrations"
+    },
+    "events": {
+      "schema": "UserEvent",
+      "description": "Calendar events scheduled by operators"
+    },
+    "contacts": {
+      "schema": "Contact",
+      "description": "Directory of customer contacts"
+    },
+    "bookmarks": {
+      "schema": "Bookmark",
+      "description": "Quick access portals and folders"
+    },
+    "notes": {
+      "schema": "Note",
+      "description": "Rich text notes and logs"
+    },
+    "forum_posts": {
+      "schema": "ForumPost",
+      "description": "Shared community forum questions and bulletins"
+    }
+  }
+}

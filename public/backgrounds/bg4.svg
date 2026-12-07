@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="100%" height="100%">
+  <!-- Palette 4: Lavender Rose & Cosmic Purple (Sharp, Zero Blur) -->
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0e0719" />
+      <stop offset="100%" stop-color="#04020a" />
+    </linearGradient>
+    <!-- Sharp Tech Stars/Dots -->
+    <pattern id="stars4" width="70" height="70" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="35" x2="70" y2="35" fill="none" stroke="#d946ef" stroke-width="0.5" stroke-opacity="0.08" />
+      <line x1="35" y1="0" x2="35" y2="70" fill="none" stroke="#d946ef" stroke-width="0.5" stroke-opacity="0.08" />
+      <circle cx="35" cy="35" r="1.5" fill="#a21caf" fill-opacity="0.25" />
+    </pattern>
+  </defs>
+
+  <!-- Base background -->
+  <rect width="1920" height="1080" fill="url(#bgGrad4)"/>
+  
+  <!-- Crisp Star Grid -->
+  <rect width="1920" height="1080" fill="url(#stars4)" />
+
+  <!-- Sharp tech star coordinates and lines (0% blur) -->
+  <g stroke="#d946ef" stroke-opacity="0.22" stroke-width="1" fill="none">
+    <!-- Star lines from bottom left -->
+    <line x1="0" y1="1080" x2="1920" y2="0" stroke-dasharray="4 8" />
+    <line x1="0" y1="1080" x2="1920" y2="540" />
+    <line x1="0" y1="1080" x2="960" y2="0" />
+    <line x1="0" y1="1080" x2="1440" y2="0" stroke-dasharray="10 10" />
+  </g>
+
+  <!-- Concentric overlapping diamonds & star polygon in the center -->
+  <g stroke="#8b5cf6" stroke-opacity="0.2" stroke-width="1.5" fill="none">
+    <polygon points="960,180 1010,490 1320,540 1010,590 960,900 910,590 600,540 910,490" stroke-dasharray="5 5" />
+    <circle cx="960" cy="540" r="80" />
+    <circle cx="960" cy="540" r="160" stroke-dasharray="2 4" />
+    <polygon points="960,340 1160,540 960,740 760,540" />
+  </g>
+
+  <!-- Solid sharp shapes -->
+  <g fill="#a21caf" fill-opacity="0.04" stroke="#c084fc" stroke-opacity="0.12" stroke-width="1">
+    <polygon points="100,100 250,150 200,300 50,250" />
+    <polygon points="1820,980 1670,930 1720,780 1870,830" />
+    <polygon points="1500,200 1650,200 1575,320" />
+  </g>
+</svg>

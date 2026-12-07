@@ -1,0 +1,10 @@
+{
+  "appName": {
+    "message": "NetCafe Pro Assistant",
+    "description": "Extension Name"
+  },
+  "appDesc": {
+    "message": "Specialized dashboard for NetCafe service management, quick links, and smart tools.",
+    "description": "Extension Description"
+  }
+}

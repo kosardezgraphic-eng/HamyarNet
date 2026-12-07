@@ -1,0 +1,11 @@
+{
+  "name": "hamyar_cafenet",
+  "description": "یک داشبورد حرفه‌ای برای مدیریت کافی‌نت با دسترسی سریع به خدمات دولتی، هوش مصنوعی، تقویم شمسی و مدیریت مشتریان.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

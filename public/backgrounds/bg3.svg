@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="100%" height="100%">
+  <!-- Palette 3: Emerald Green & Cyan/Teal (Sharp, Zero Blur) -->
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#020d0a" />
+      <stop offset="100%" stop-color="#000302" />
+    </linearGradient>
+    <!-- Hexagonal Grid Pattern -->
+    <pattern id="hexGrid" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(1)">
+      <path d="M 28 0 L 56 16 L 56 48 L 28 64 L 0 48 L 0 16 Z" fill="none" stroke="#10b981" stroke-width="0.8" stroke-opacity="0.12"/>
+      <circle cx="28" cy="32" r="1.2" fill="#06b6d4" fill-opacity="0.25"/>
+    </pattern>
+  </defs>
+
+  <!-- Base background -->
+  <rect width="1920" height="1080" fill="url(#bgGrad3)"/>
+  
+  <!-- Crisp Sharp Hexagonal Grid -->
+  <rect width="1920" height="1080" fill="url(#hexGrid)" />
+
+  <!-- Technical crisp parallel lines and crosshairs (0% blur) -->
+  <g stroke="#06b6d4" stroke-opacity="0.2" stroke-width="1" fill="none">
+    <!-- Corner brackets / high tech frames -->
+    <path d="M 40 80 L 40 40 L 80 40" stroke-width="2.5" />
+    <path d="M 1880 80 L 1880 40 L 1840 40" stroke-width="2.5" />
+    <path d="M 40 1000 L 40 1040 L 80 1040" stroke-width="2.5" />
+    <path d="M 1880 1000 L 1880 1040 L 1840 1040" stroke-width="2.5" />
+    
+    <!-- Fine parallel lines across the screen -->
+    <line x1="100" y1="150" x2="1820" y2="150" stroke-dasharray="10 15" />
+    <line x1="100" y1="930" x2="1820" y2="930" stroke-dasharray="10 15" />
+  </g>
+
+  <!-- Sharp solid polygons & matrices (0% blur) -->
+  <g fill="#10b981" fill-opacity="0.04" stroke="#059669" stroke-opacity="0.15" stroke-width="1">
+    <polygon points="400,200 450,150 650,150 700,200 650,250 450,250" />
+    <polygon points="1200,880 1250,830 1450,830 1500,880 1450,930 1250,930" />
+    
+    <!-- Matrix of sharp tiny square indicator dots -->
+    <rect x="150" y="300" width="8" height="8" fill="#10b981" fill-opacity="0.3" stroke="none" />
+    <rect x="170" y="300" width="8" height="8" fill="#10b981" fill-opacity="0.1" stroke="none" />
+    <rect x="190" y="300" width="8" height="8" fill="#10b981" fill-opacity="0.1" stroke="none" />
+    <rect x="150" y="320" width="8" height="8" fill="#10b981" fill-opacity="0.1" stroke="none" />
+    <rect x="170" y="320" width="8" height="8" fill="#06b6d4" fill-opacity="0.4" stroke="none" />
+    <rect x="190" y="320" width="8" height="8" fill="#10b981" fill-opacity="0.1" stroke="none" />
+    <rect x="150" y="340" width="8" height="8" fill="#10b981" fill-opacity="0.1" stroke="none" />
+    <rect x="170" y="340" width="8" height="8" fill="#10b981" fill-opacity="0.1" stroke="none" />
+    <rect x="190" y="340" width="8" height="8" fill="#10b981" fill-opacity="0.2" stroke="none" />
+  </g>
+</svg>

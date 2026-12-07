@@ -1,0 +1,26 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#2563eb;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#4f46e5;stop-opacity:1" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="10" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+  
+  <!-- Background Container -->
+  <rect width="512" height="512" rx="128" fill="url(#grad)" />
+  
+  <!-- Globe Icon -->
+  <g transform="translate(106, 106) scale(0.58)" stroke="white" stroke-width="35" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="256" cy="256" r="240" />
+    <path d="M256 16C256 16 160 100 160 256S256 496 256 496" />
+    <path d="M256 16C256 16 352 100 352 256S256 496 256 496" />
+    <line x1="16" y1="256" x2="496" y2="256" />
+    <path d="M50 140H462" />
+    <path d="M50 372H462" />
+  </g>
+</svg>
