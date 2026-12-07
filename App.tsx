@@ -3,6 +3,7 @@ import { Search, Settings, Monitor, LayoutDashboard, Users as UsersIcon, Scan, X
 import AnalogClock from './components/AnalogClock';
 import AIChat from './components/AIChat';
 import BookmarkGrid from './components/BookmarkGrid';
+import HomeDashboard from './components/HomeDashboard';
 import ToolsPanel from './components/ToolsPanel';
 import JalaliCalendar from './components/JalaliCalendar';
 import NewsWidget from './components/NewsWidget';
@@ -24,9 +25,16 @@ import { googleSignIn, logoutGoogle } from './utils/firebaseAuth';
 import { uploadBackupToGoogleDrive, restoreBackupFromGoogleDrive } from './utils/googleDrive';
 import { syncToFirestore, syncFromFirestore } from './utils/firestoreSync';
 
-const TRENDING_SEARCHES = [
-  'سامانه ثنا', 'ایران خودرو', 'وام ازدواج', 'تامین اجتماعی', 
-  'سهام عدالت', 'سنجش', 'پست پیشتاز', 'سامانه سجاد', 'تعویض پلاک'
+const TRENDING_SITES = [
+  { title: 'دیجی‌کالا', url: 'https://www.digikala.com' },
+  { title: 'ترب', url: 'https://torob.com' },
+  { title: 'دیوار', url: 'https://divar.ir' },
+  { title: 'اسنپ', url: 'https://snapp.ir' },
+  { title: 'تپسی', url: 'https://tapsi.ir' },
+  { title: 'آپارات', url: 'https://www.aparat.com' },
+  { title: 'بلد', url: 'https://balad.ir' },
+  { title: 'نماوا', url: 'https://www.namava.ir' },
+  { title: 'خبرآنلاین', url: 'https://www.khabaronline.ir' }
 ];
 
 declare global {
@@ -810,12 +818,13 @@ const App: React.FC = () => {
                       </div>
                     )}
                     <div>
-                      <span className="text-xs font-bold text-text-muted flex items-center gap-1 mb-3 px-2"><TrendingUp size={12}/> پیشنهادات پرکاربرد</span>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                        {TRENDING_SEARCHES.map((tag, i) => (
-                          <button key={i} onClick={() => handleSuggestionClick(tag)} className="flex items-center gap-2 bg-surface-secondary hover:bg-card-hover border border-border rounded-xl p-3 transition-all text-right group">
-                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-colors"><ArrowUpLeft size={14} /></div>
-                            <span className="text-xs font-bold text-text-secondary group-hover:text-text-primary">{tag}</span>
+                      <span className="text-xs font-bold text-text-muted flex items-center gap-1 mb-3 px-2"><TrendingUp size={12}/> سایت‌های پرطرفدار ایرانی</span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {TRENDING_SITES.map((site) => (
+                          <button key={site.url} onClick={() => window.open(site.url, '_blank', 'noopener,noreferrer')} className="flex items-center gap-2 bg-surface-secondary hover:bg-card-hover border border-border rounded-xl p-2.5 transition-all text-right group min-w-0">
+                            <img src={`https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(site.url)}&sz=32`} alt="" className="w-6 h-6 rounded-md shrink-0" />
+                            <span className="text-xs font-bold text-text-secondary group-hover:text-text-primary truncate">{site.title}</span>
+                            <ArrowUpLeft size={12} className="mr-auto shrink-0 opacity-50 group-hover:opacity-100" />
                           </button>
                         ))}
                       </div>
@@ -963,66 +972,11 @@ const App: React.FC = () => {
           >
             {/* Workspace Index 0: Main Front Desk (Dashboard) */}
             <div className="w-1/5 shrink-0 px-4 md:px-6 flex flex-col justify-between" style={{ minHeight: '100%' }}>
-              <main className="flex-1 grid grid-cols-12 gap-4 md:gap-6 relative z-10 h-full">
-                <section className="col-span-12 xl:col-span-3 flex flex-col gap-4 md:gap-6">
-                  <div className="glass-container p-6 rounded-[2rem] md:rounded-[2.5rem] flex flex-col items-center gap-4 shrink-0 justify-between">
-                    {/* Clock and Time Info */}
-                    <div className="flex flex-col items-center w-full">
-                      <AnalogClock variant={appSettings.clockStyle} theme={palette.mode} />
-                      <div className="text-center mt-3">
-                         <h2 className="text-2xl md:text-3xl font-black mb-0.5 tracking-tighter text-text-primary">
-                           {now.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}
-                         </h2>
-                         <p className="text-xs font-bold text-text-muted">{jalali.fullDate}</p>
-                      </div>
-
-                      {/* Day's Occasions */}
-                      {occasionsInfo.occasions && occasionsInfo.occasions.length > 0 ? (
-                        <div className="w-full mt-3 space-y-1 bg-black/10 p-2.5 rounded-2xl border border-white/5 shadow-inner">
-                          <p className="text-[9px] text-zinc-400 font-bold mb-1.5 text-center">مناسبت‌های امروز</p>
-                          {occasionsInfo.occasions.map((occ, idx) => (
-                            <div 
-                              key={idx} 
-                              className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center justify-center gap-1.5 text-center leading-normal ${
-                                occasionsInfo.isHoliday
-                                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-300'
-                                  : 'bg-amber-500/10 border-amber-500/20 text-amber-200'
-                              }`}
-                            >
-                              <Sparkles size={11} className={occasionsInfo.isHoliday ? 'text-rose-400 shrink-0' : 'text-amber-400 shrink-0'} />
-                              <span>{occ}</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-[10px] opacity-40 mt-3 font-normal text-slate-400">مناسبت خاصی برای امروز نیست</div>
-                      )}
-                    </div>
-
-                    {/* Seamless Divider Line */}
-                    <div className="w-full border-t border-white/10 my-4"></div>
-
-                    {/* Integrated Weather display powered by Open-Meteo */}
-                    <div className="w-full">
-                      <SimpleWeatherWidget embedded={true} />
-                    </div>
-                  </div>
-                  <div className="h-[500px] w-full flex flex-col"><NewsWidget /></div>
-                </section>
-
-                <section className="col-span-12 xl:col-span-6 flex flex-col gap-4 md:gap-6">
-                  <div className="flex flex-col gap-3">
-                     {/* Visitor quick mobile registration portal */}
-
-
-                     <div className="glass-container p-3 md:p-4 rounded-3xl"><BookmarkGrid /></div>
-                  </div>
-                  <div className="w-full h-auto xl:h-[500px] flex flex-col"><JalaliCalendar /></div>
-                </section>
-
-                <section className="col-span-12 xl:col-span-3 flex flex-col gap-4 md:gap-6 h-auto xl:sticky xl:top-6">
-                  <ToolsPanel />
-                </section>
+              <main className="hn-dashboard-stage">
+                <HomeDashboard
+                  onOpenMarkets={() => handleTabChange(1)}
+                  onOpenAI={() => setShowChat(true)}
+                />
               </main>
             </div>
 
