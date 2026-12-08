@@ -1321,3 +1321,6 @@ button {
   .hn-ai-grid a { min-height:68px; }
   .hn-assistant-orb { width:72px; height:72px; }
 }
+
+.hn-app-shell > div > .flex-1.w-full.overflow-hidden.relative { min-height:0 !important; height:100%; }
+.hn-weather-chip, .hn-weather-chip * { color:#fff !important; }
