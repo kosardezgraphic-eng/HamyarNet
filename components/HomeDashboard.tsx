@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowUpLeft, BookmarkPlus, Bot, ChartNoAxesCombined, ExternalLink, Globe2, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookmarkPlus, Bot, ExternalLink, Globe2, Plus, Search, Sparkles, Trash2, X, Newspaper, MessageCircle, Clock3 } from 'lucide-react';
+import SimpleWeatherWidget from './SimpleWeatherWidget';
+import { toPersianDigits } from '../utils/jalali';
 
 type PersonalBookmark = { id: string; title: string; url: string; };
 const STORAGE_KEY = 'hamyarnet_personal_bookmarks_v1';
@@ -12,16 +14,17 @@ const popularSites = [
   { title: 'تپسی', url: 'https://tapsi.ir', color: 'from-orange-500 to-amber-500', mark: 'T' },
   { title: 'بلد', url: 'https://balad.ir', color: 'from-sky-500 to-blue-600', mark: 'ب' },
   { title: 'خبرآنلاین', url: 'https://www.khabaronline.ir', color: 'from-blue-500 to-indigo-600', mark: 'خ' },
-  { title: 'گوگل', url: 'https://www.google.com', color: 'from-blue-500 to-red-500', mark: 'G' },
-  { title: 'یوتیوب', url: 'https://www.youtube.com', color: 'from-red-500 to-red-700', mark: '▶' },
-  { title: 'جیمیل', url: 'https://mail.google.com', color: 'from-red-500 to-amber-500', mark: 'M' },
-  { title: 'ویکی‌پدیا', url: 'https://fa.wikipedia.org', color: 'from-slate-500 to-slate-700', mark: 'W' },
 ];
 const aiSites = [
-  { title: 'ChatGPT', url: 'https://chatgpt.com', mark: '✳', color: 'text-emerald-500' },
-  { title: 'Gemini', url: 'https://gemini.google.com', mark: '✦', color: 'text-blue-500' },
-  { title: 'Copilot', url: 'https://copilot.microsoft.com', mark: '◈', color: 'text-sky-500' },
-  { title: 'DeepSeek', url: 'https://chat.deepseek.com', mark: '◆', color: 'text-indigo-500' },
+  { title: 'ChatGPT', url: 'https://chatgpt.com', mark: '✳', color: 'text-emerald-600' },
+  { title: 'Gemini', url: 'https://gemini.google.com', mark: '✦', color: 'text-blue-600' },
+  { title: 'Copilot', url: 'https://copilot.microsoft.com', mark: '◈', color: 'text-sky-600' },
+  { title: 'DeepSeek', url: 'https://chat.deepseek.com', mark: '◆', color: 'text-indigo-600' },
+];
+const newsSites = [
+  { title: 'ایرنا', url: 'https://www.irna.ir' },
+  { title: 'ایسنا', url: 'https://www.isna.ir' },
+  { title: 'خبرآنلاین', url: 'https://www.khabaronline.ir' },
 ];
 
 const readBookmarks = (): PersonalBookmark[] => {
@@ -41,7 +44,13 @@ const HomeDashboard: React.FC<Props> = ({ onOpenMarkets, onOpenAI }) => {
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
+  const [now, setNow] = useState(new Date());
   const [filter, setFilter] = useState('');
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const filteredSites = useMemo(() => popularSites.filter(s => s.title.includes(filter.trim())), [filter]);
   const saveBookmarks = (next: PersonalBookmark[]) => {
@@ -57,22 +66,26 @@ const HomeDashboard: React.FC<Props> = ({ onOpenMarkets, onOpenAI }) => {
       if (!title.trim()) return;
       saveBookmarks([...bookmarks, { id: crypto.randomUUID(), title: title.trim(), url: parsed.href }]);
       setTitle(''); setUrl(''); setShowAdd(false);
-    } catch { /* Invalid URL remains in the form for correction. */ }
+    } catch { /* Keep invalid address visible for correction. */ }
   };
   const favicon = (siteUrl: string) => 'https://www.google.com/s2/favicons?domain_url=' + encodeURIComponent(siteUrl) + '&sz=64';
 
   return (
     <section className="hn-home" dir="rtl">
-      <div className="hn-home-heading">
-        <div><span className="hn-eyebrow">صفحه شروع هوشمند</span><h2>همه چیز، یک‌جا</h2><p>سایت‌های محبوب، بوکمارک‌های شما و ابزارهای روزمره</p></div>
-        <div className="hn-home-date">{new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+      <div className="hn-home-top">
+        <div className="hn-clock-block">
+          <span>{now.toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+          <strong>{toPersianDigits(now.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }))}</strong>
+          <small><Clock3 size={13}/> صفحه شروع هوشمند شما</small>
+        </div>
+        <div className="hn-weather-chip"><SimpleWeatherWidget embedded /></div>
       </div>
 
       <div className="hn-home-grid">
         <section className="hn-panel hn-popular">
           <div className="hn-panel-head"><div><Sparkles size={17}/><h3>سایت‌های پرطرفدار</h3></div><span>پیشنهاد همیارنت</span></div>
           <div className="hn-site-grid">
-            {filteredSites.slice(0, 12).map(site => <a key={site.url} className="hn-site" href={site.url} target="_blank" rel="noreferrer" title={site.title}>
+            {filteredSites.map(site => <a key={site.url} className="hn-site" href={site.url} target="_blank" rel="noreferrer" title={site.title}>
               <span className={`hn-site-mark bg-gradient-to-br ${site.color}`}>{site.mark}</span><b>{site.title}</b><ExternalLink size={11} className="hn-site-external"/>
             </a>)}
           </div>
@@ -83,25 +96,30 @@ const HomeDashboard: React.FC<Props> = ({ onOpenMarkets, onOpenAI }) => {
           {bookmarks.length ? <div className="hn-bookmark-grid">{bookmarks.slice(0, 8).map(item => <div className="hn-bookmark" key={item.id}>
             <a href={item.url} target="_blank" rel="noreferrer"><img src={favicon(item.url)} alt="" loading="lazy"/><b>{item.title}</b></a>
             <button aria-label="حذف بوکمارک" onClick={() => saveBookmarks(bookmarks.filter(b => b.id !== item.id))}><Trash2 size={12}/></button>
-          </div>)}</div> : <div className="hn-empty-bookmarks"><Globe2 size={25}/><span>سایت‌های موردعلاقه‌تان را اینجا ذخیره کنید</span><button onClick={() => setShowAdd(true)}><Plus size={14}/> افزودن اولین بوکمارک</button></div>}
+          </div>)}</div> : <div className="hn-empty-bookmarks"><Globe2 size={25}/><span>سایت‌های شخصی‌تان را اینجا نگه دارید</span><button onClick={() => setShowAdd(true)}><Plus size={14}/> افزودن اولین بوکمارک</button></div>}
         </section>
 
-        <button className="hn-market-card" onClick={onOpenMarkets}>
-          <div className="hn-market-icon"><ChartNoAxesCombined size={22}/></div>
-          <div className="hn-market-copy"><strong>بازارهای مالی</strong><span>رمزارزها، ارز، طلا و شاخص‌ها</span><small>مشاهده اطلاعات بازار <ArrowUpLeft size={13}/></small></div>
-          <div className="hn-market-orbit">₿</div>
+        <section className="hn-panel hn-ai-panel">
+          <div className="hn-panel-head"><div><Bot size={17}/><h3>دستیارهای هوش مصنوعی</h3></div><span>دسترسی سریع</span></div>
+          <div className="hn-ai-grid">{aiSites.map(ai => <a key={ai.title} href={ai.url} target="_blank" rel="noreferrer"><span className={ai.color}>{ai.mark}</span><b>{ai.title}</b></a>)}</div>
+        </section>
+
+        <button className="hn-assistant-card" onClick={onOpenAI}>
+          <div className="hn-assistant-orb"><Bot size={44}/><Sparkles size={17}/></div>
+          <div><strong>با همیارنت، هوشمندتر جست‌وجو کن!</strong><span>پرسش بپرس، ایده بگیر و پاسخ دریافت کن</span><small><MessageCircle size={14}/> شروع گفت‌وگو</small></div>
         </button>
 
-        <section className="hn-panel hn-ai-panel">
-          <div className="hn-panel-head"><div><Bot size={17}/><h3>دستیارهای هوش مصنوعی</h3></div><button className="hn-text-button" onClick={onOpenAI}>گفت‌وگو با همیارنت</button></div>
-          <div className="hn-ai-grid">{aiSites.map(ai => <a key={ai.title} href={ai.url} target="_blank" rel="noreferrer"><span className={ai.color}>{ai.mark}</span><b>{ai.title}</b></a>)}</div>
+        <section className="hn-panel hn-news-panel">
+          <div className="hn-panel-head"><div><Newspaper size={17}/><h3>خبرگزاری‌ها</h3></div><span>منابع منتخب</span></div>
+          <div className="hn-news-links">{newsSites.map(site => <a key={site.url} href={site.url} target="_blank" rel="noreferrer"><span>{site.title}</span><ExternalLink size={12}/></a>)}</div>
+          <button className="hn-market-link" onClick={onOpenMarkets}>مشاهده بازارها و اطلاعات مالی <ExternalLink size={12}/></button>
         </section>
       </div>
 
       {showAdd && <div className="hn-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowAdd(false); }}>
         <form className="hn-add-modal" onSubmit={addBookmark}>
           <button type="button" className="hn-modal-close" onClick={() => setShowAdd(false)}><X size={18}/></button>
-          <BookmarkPlus size={24}/><h3>افزودن بوکمارک شخصی</h3><p>آدرس و نام سایتی را که می‌خواهید همیشه در دسترس باشد وارد کنید.</p>
+          <BookmarkPlus size={24}/><h3>افزودن بوکمارک شخصی</h3><p>نام و نشانی سایتی را که می‌خواهید همیشه در دسترس باشد وارد کنید.</p>
           <label>عنوان سایت<input value={title} onChange={e => setTitle(e.target.value)} placeholder="مثلاً پنل کاربری" required/></label>
           <label>آدرس سایت<input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com" dir="ltr" required/></label>
           <button type="submit" className="hn-save-bookmark">ذخیره بوکمارک</button>
