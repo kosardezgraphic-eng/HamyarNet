@@ -963,16 +963,16 @@ const App: React.FC = () => {
         </header>
 
         {/* Infinite Space Workspace Sliding viewport */}
-        <div className="flex-1 w-full overflow-hidden relative min-h-[80vh] flex flex-col">
+        <div className="hn-workspace flex-1 w-full overflow-hidden relative min-h-0 flex flex-col">
           <div 
-            className="flex flex-row transition-transform duration-[850ms] ease-[cubic-bezier(0.16,1,0.3,1)] w-[500%] flex-1"
+            className="hn-slide-track flex flex-row transition-transform duration-[850ms] ease-[cubic-bezier(0.16,1,0.3,1)] w-[500%] flex-1 min-h-0"
             style={{ 
               transform: `translateX(${activeTab * 20}%)`,
             }}
           >
             {/* Workspace Index 0: Main Front Desk (Dashboard) */}
-            <div className="w-1/5 shrink-0 px-4 md:px-6 flex flex-col justify-between" style={{ minHeight: '100%' }}>
-              <main className="hn-dashboard-stage">
+            <div className="hn-slide-page w-1/5 shrink-0 px-3 md:px-4 flex flex-col min-h-0 h-full">
+              <main className="hn-dashboard-stage flex-1 min-h-0 w-full">
                 <HomeDashboard
                   onOpenMarkets={() => handleTabChange(1)}
                   onOpenAI={() => setShowChat(true)}
