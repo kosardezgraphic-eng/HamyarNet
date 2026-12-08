@@ -1402,3 +1402,105 @@ button {
 @media (min-width:1101px) and (max-height:900px) {
   .hn-home-grid { grid-template-rows:minmax(0,1fr) minmax(0,.78fr) !important; }
 }
+
+
+/* Structural layout correction: header and dashboard share the viewport without overlap. */
+@media (min-width: 1101px) {
+  html, body, #root { height:100%; min-height:0; }
+  .hn-app-shell {
+    height:100dvh !important; min-height:0 !important; max-height:100dvh !important;
+    overflow:hidden !important; box-sizing:border-box !important;
+    padding:12px 18px 78px !important;
+  }
+  .hn-app-shell, .hn-app-shell * { box-sizing:border-box; }
+  .hn-app-shell > div {
+    width:100% !important; max-width:1540px !important;
+    height:100% !important; min-height:0 !important; max-height:100% !important;
+    flex:1 1 0% !important; overflow:hidden !important;
+    display:flex !important; flex-direction:column !important;
+  }
+  .hn-app-shell > div > header {
+    position:relative !important; z-index:60 !important;
+    flex:0 0 96px !important; height:96px !important; min-height:96px !important;
+    margin:0 0 8px !important; padding:0 !important;
+    display:grid !important;
+    grid-template-columns:minmax(180px,1fr) minmax(420px, min(64vw, 880px)) minmax(150px,1fr) !important;
+    grid-template-rows:34px 54px !important;
+    align-items:center !important; gap:5px 14px !important;
+  }
+  .hn-app-shell > div > header > div:first-child {
+    grid-column:1 !important; grid-row:1 !important; align-self:center !important;
+    width:auto !important; min-width:0 !important;
+  }
+  .hn-app-shell > div > header > div:nth-child(2) {
+    grid-column:2 !important; grid-row:2 !important; align-self:center !important;
+    width:100% !important; max-width:none !important; min-width:0 !important;
+    order:initial !important;
+  }
+  .hn-app-shell > div > header > div:nth-child(3) {
+    grid-column:3 !important; grid-row:1 !important; justify-self:end !important;
+    align-self:center !important; width:auto !important; min-width:0 !important;
+    flex-wrap:nowrap !important; gap:6px !important;
+  }
+  .hn-app-shell > div > header > div:nth-child(2) form,
+  .hn-app-shell > div > header > div:nth-child(2) form input { width:100% !important; }
+  .hn-app-shell > div > header > div:nth-child(2) form input {
+    height:52px !important; min-height:52px !important; padding-block:8px !important;
+  }
+  .hn-app-shell .hn-workspace {
+    display:flex !important; flex:1 1 0% !important;
+    width:100% !important; height:auto !important; min-height:0 !important;
+    max-height:100% !important; overflow:hidden !important;
+    position:relative !important;
+  }
+  .hn-app-shell .hn-slide-track {
+    display:flex !important; flex:1 1 0% !important;
+    height:100% !important; min-height:0 !important; max-height:100% !important;
+    align-items:stretch !important;
+  }
+  .hn-app-shell .hn-slide-page {
+    display:flex !important; flex:0 0 20% !important;
+    width:20% !important; height:100% !important;
+    min-height:0 !important; max-height:100% !important;
+    overflow:hidden !important; padding:0 5px !important;
+  }
+  .hn-app-shell .hn-dashboard-stage {
+    display:flex !important; flex:1 1 0% !important;
+    width:100% !important; height:100% !important;
+    min-height:0 !important; max-height:100% !important;
+    overflow:hidden !important; padding:0 !important; margin:0 !important;
+  }
+  .hn-app-shell .hn-home {
+    display:flex !important; flex-direction:column !important;
+    width:100% !important; height:100% !important;
+    min-height:0 !important; max-height:100% !important;
+    overflow:hidden !important; gap:8px !important;
+  }
+  .hn-app-shell .hn-home-top {
+    flex:0 0 76px !important; height:76px !important;
+    min-height:76px !important; max-height:76px !important;
+    margin:0 !important; padding:0 !important;
+  }
+  .hn-app-shell .hn-weather-chip { max-height:70px !important; overflow:hidden !important; }
+  .hn-app-shell .hn-home-grid {
+    display:grid !important; flex:1 1 0% !important;
+    width:100% !important; height:auto !important;
+    min-height:0 !important; max-height:100% !important;
+    grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) minmax(250px,.88fr) !important;
+    grid-template-rows:minmax(0,1fr) minmax(0,.82fr) !important;
+    grid-template-areas:"personal popular popular" "news assistant ai" !important;
+    gap:9px !important; overflow:hidden !important;
+  }
+  .hn-app-shell .hn-panel,
+  .hn-app-shell .hn-assistant-card {
+    min-width:0 !important; min-height:0 !important;
+    max-height:100% !important; overflow:hidden !important;
+  }
+  .hn-app-shell .hn-site-grid { grid-template-columns:repeat(8,minmax(0,1fr)) !important; }
+  .hn-app-shell .hn-bookmark-grid { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+  .hn-app-shell .hn-ai-grid { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
+  .hn-app-shell .segmented-tabs-bar {
+    position:fixed !important; z-index:450 !important;
+    bottom:8px !important; left:50% !important; transform:translateX(-50%) !important;
+  }
+}
