@@ -1324,3 +1324,14 @@ button {
 
 .hn-app-shell > div > .flex-1.w-full.overflow-hidden.relative { min-height:0 !important; height:100%; }
 .hn-weather-chip, .hn-weather-chip * { color:#fff !important; }
+
+/* Use the extension's bundled scenic artwork as the default start-page backdrop. */
+.hn-app-shell {
+  background:
+    linear-gradient(180deg,rgba(174,199,255,.46),rgba(255,221,233,.28) 46%,rgba(28,43,78,.28)),
+    url('/backgrounds/scenic1.jpg') center 48% / cover fixed no-repeat !important;
+}
+.hn-app-shell > div > header > div:first-child > div:first-child {
+  background:transparent !important; border:0 !important; box-shadow:none !important;
+  padding:0 !important; backdrop-filter:none !important;
+}
