@@ -742,16 +742,16 @@ const App: React.FC = () => {
 
   return (
     <div 
-      className={`min-h-screen relative flex flex-col p-3 md:p-6 font-[Vazirmatn] text-text-primary bg-transparent transition-colors duration-300 ${palette.mode === 'light' ? 'theme-light' : 'theme-dark'}`}
+      className={`hn-app-shell min-h-screen relative flex flex-col p-3 md:p-6 font-[Vazirmatn] text-text-primary bg-transparent transition-colors duration-300 ${palette.mode === 'light' ? 'theme-light' : 'theme-dark'}`}
     >
       <div className="w-full max-w-[1400px] mx-auto flex-1 flex flex-col relative z-10">
         <header className="flex flex-col xl:flex-row items-center justify-between gap-4 md:gap-6 mb-4 md:mb-5 z-50">
           <div className="flex items-center gap-3 w-full xl:w-auto">
              <div className="bg-white/10 p-2.5 rounded-2xl backdrop-blur-md border border-white/20 shadow-xl">
-                <Monitor className="text-blue-400 w-6 h-6 md:w-8 md:h-8" />
+                <img src="/icons/logo.svg" alt="همیارنت" className="w-10 h-10 md:w-12 md:h-12 rounded-2xl object-cover" />
              </div>
              <div className="flex flex-col">
-                <h1 className="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400 whitespace-nowrap">NetCafé Pro</h1>
+                <h1 className="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400 whitespace-nowrap">همیارنت</h1>
                 <p className="text-[10px] md:text-xs opacity-60 flex items-center gap-1">
                   {currentUser ? (
                       <>
@@ -761,7 +761,7 @@ const App: React.FC = () => {
                               {currentUser.role === 'admin' ? 'مدیر سیستم' : 'کاربر عادی'}
                           </span>
                       </>
-                  ) : 'مدیریت حرفه‌ای کافی‌نت'}
+                  ) : 'صفحه شروع هوشمند شما'}
                 </p>
              </div>
           </div>
@@ -949,7 +949,7 @@ const App: React.FC = () => {
             <button 
               onClick={() => setShowProfile(true)} 
               className={`p-2.5 rounded-xl transition-all border ${palette.badgeBg} border-transparent hover:scale-105`}
-              title="مشخصات من (متصدی کافی‌نت)"
+              title="حساب کاربری"
             >
               <UserIcon size={18}/>
             </button>
