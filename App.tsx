@@ -748,7 +748,7 @@ const App: React.FC = () => {
         <header className="flex flex-col xl:flex-row items-center justify-between gap-4 md:gap-6 mb-4 md:mb-5 z-50">
           <div className="flex items-center gap-3 w-full xl:w-auto">
              <div className="bg-white/10 p-2.5 rounded-2xl backdrop-blur-md border border-white/20 shadow-xl">
-                <Monitor className="text-blue-400 w-6 h-6 md:w-8 md:h-8" />
+                <img src="/icons/logo.svg" alt="همیارنت" className="w-10 h-10 md:w-12 md:h-12 rounded-2xl object-cover" />
              </div>
              <div className="flex flex-col">
                 <h1 className="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400 whitespace-nowrap">همیارنت</h1>
