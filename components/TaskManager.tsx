@@ -768,15 +768,6 @@ export default function TaskManager() {
                       {t.isPaid ? "تسویه شده" : "پرداخت نشده"}
                     </button>
                   </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      generateInvoice(t);
-                    }}
-                    className="flex items-center gap-1 text-[10px] bg-white/10 hover:bg-white/20 px-2 py-1 rounded text-white/70 transition-colors"
-                  >
-                    <FileText size={10} /> فاکتور
-                  </button>
                 </div>
               )}
 
@@ -826,15 +817,8 @@ export default function TaskManager() {
                         <button
                           onClick={() => toggleProjectItemPaid(t.id, item.id)}
                           className={`no-glass w-2 h-2 rounded-full outline-none focus:outline-none ${item.isPaid ? "bg-green-500" : "bg-red-500"}`}
-                          title={item.isPaid ? "تسویه شده" : "بدهکار"}
+                          title={item.isPaid ? "تسویه شده" : "در انتظار"}
                         />
-                        <button
-                          onClick={() => generateInvoice(t, item)}
-                          className="no-glass opacity-0 group-hover/item:opacity-100 p-1 hover:bg-white/10 rounded transition-all text-white/50 focus:outline-none outline-none focus:ring-0"
-                          title="صدور فاکتور"
-                        >
-                          <FileText size={12} />
-                        </button>
                         <div
                           className="relative z-20"
                           onClick={(e) => e.stopPropagation()}

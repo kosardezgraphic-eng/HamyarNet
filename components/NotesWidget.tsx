@@ -14,15 +14,15 @@ const COLORS = [
 const INITIAL_NOTES: Note[] = [
   {
       id: 'n1',
-      title: 'لیست قیمت‌ها ۱۴۰۴',
-      content: 'پرینت سیاه سفید: ۵۰۰۰ ت\nپرینت رنگی: ۱۲۰۰۰ ت\nاسکن: ۷۰۰۰ ت\nثبت نام اینترنتی: ۵۰۰۰۰ ت',
+      title: 'یادداشت خوش‌آمدگویی',
+      content: 'یادداشت‌های سریع، فهرست خرید یا ایده‌های روزانه خود را اینجا بنویسید تا همیشه در دسترس باشند.',
       color: 'blue',
       updatedAt: '۰۸:۳۰'
   },
   {
       id: 'n2',
-      title: 'رمز وای‌فای مشتریان',
-      content: 'SSID: NetCafe_Guest\nPass: @Net1404!',
+      title: 'کارهای مهم هفته',
+      content: '۱. مرتب‌سازی بوکمارک‌های پرکاربرد\n۲. بررسی قرارهای تقویم\n۳. مطالعه کتاب جدید',
       color: 'yellow',
       updatedAt: '۰۹:۱۵'
   }
@@ -142,8 +142,8 @@ const NotesWidget: React.FC = () => {
     <div className="flex flex-col h-full glass-container rounded-2xl overflow-hidden relative font-[Vazirmatn]">
       
       {/* Header */}
-      <div className="p-3 border-b border-white/10 bg-yellow-500/10 flex justify-between items-center shrink-0">
-        <div className="flex items-center gap-2 text-yellow-200">
+      <div className="p-3 border-b border-slate-200/80 dark:border-white/10 bg-amber-500/10 flex justify-between items-center shrink-0">
+        <div className="flex items-center gap-2 text-amber-800 dark:text-yellow-200">
            <StickyNote size={18} />
            <span className="text-sm font-bold">یادداشت‌ها</span>
         </div>

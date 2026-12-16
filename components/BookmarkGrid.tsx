@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { Bookmark } from "../types";
 import { checkBackendStatus } from "../utils/resilientApi";
+import { SiteFavicon } from "./SiteFavicon";
+import { trackSiteVisit } from "../utils/frequentSites";
 
 const INITIAL_BOOKMARKS: Bookmark[] = [
   // --- Folders ---
@@ -73,7 +75,7 @@ const INITIAL_BOOKMARKS: Bookmark[] = [
   },
   {
     id: "f_tools",
-    title: "ابزارهای کمکی کافی‌نت",
+    title: "ابزارهای آنلاین و کاربردی",
     isCustom: false,
     type: "folder",
     parentId: null,
@@ -797,123 +799,6 @@ const BookmarkGrid: React.FC = () => {
     return path;
   };
 
-  const FaviconWithFallback = ({
-    url,
-    title,
-  }: {
-    url: string;
-    title: string;
-  }) => {
-    const [faviconUrl, setFaviconUrl] = useState<string | null>(null);
-    const [failed, setFailed] = useState(false);
-
-    // Get elegant initial for bookmark (first Persian or English letter)
-    const getInitials = (t: string) => {
-      const clean = t.trim();
-      if (!clean) return "ن";
-      return clean.charAt(0).toUpperCase();
-    };
-
-    const firstLetter = getInitials(title);
-
-    useEffect(() => {
-      let isMounted = true;
-      try {
-        const urlObj = new URL(url);
-        const domain = urlObj.hostname.toLowerCase();
-        
-        // Skip problematic or local Iranian domains to prevent red browser console errors
-        const isProblematic = 
-          domain.endsWith('.ir') || 
-          domain.includes('gov.ir') || 
-          domain.includes('medu.ir') || 
-          domain.includes('epolice.ir') || 
-          domain.includes('divan-edalat.ir') || 
-          domain.includes('post.ir') || 
-          domain.includes('tinypng.com') ||
-          domain.includes('sabteahval.ir');
-
-        if (isProblematic) {
-          if (isMounted) {
-            setFailed(true);
-          }
-          return;
-        }
-
-        const directUrl = `https://${domain}/favicon.ico`;
-
-        // Create a quiet image object to probe direct favicon availability
-        const img = new Image();
-        img.onload = () => {
-          if (isMounted) {
-            setFaviconUrl(directUrl);
-          }
-        };
-        img.onerror = () => {
-          if (!isMounted) return;
-          // If direct favicon fails, try Google s2 API as a secondary direct fallback
-          const googleUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
-          const gImg = new Image();
-          gImg.onload = () => {
-            if (isMounted) {
-              // Google s2 returns a 16x16 default grey globe icon when a site doesn't have a favicon.
-              // If width <= 16, it is likely the default fallback, so we prefer our superior custom vector badge.
-              if (gImg.width <= 16 && gImg.height <= 16) {
-                setFailed(true);
-              } else {
-                setFaviconUrl(googleUrl);
-              }
-            }
-          };
-          gImg.onerror = () => {
-            if (isMounted) {
-              setFailed(true);
-            }
-          };
-          gImg.src = googleUrl;
-        };
-        img.src = directUrl;
-      } catch (err) {
-        if (isMounted) {
-          setFailed(true);
-        }
-      }
-
-      return () => {
-        isMounted = false;
-      };
-    }, [url]);
-
-    // Beautiful theme-matching gradient style (using active system CSS variables)
-    const themeGradientStyle = {
-      background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-secondary, var(--primary)) 100%)'
-    };
-
-    if (faviconUrl && !failed) {
-      return (
-        <img
-          src={faviconUrl}
-          className="w-8 h-8 object-contain rounded-xl p-[2px] border border-white/10 bg-slate-900/40 transform hover:scale-105 transition-transform duration-300"
-          alt=""
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-      );
-    }
-
-    // Simpler, beautiful high-fidelity vector badge matching the active theme accent
-    return (
-      <div 
-        className="relative w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-lg shadow-primary/20 select-none shrink-0 transform hover:scale-105 transition-transform duration-300 overflow-hidden"
-        style={themeGradientStyle}
-      >
-        {/* Soft diagonal sheen for modern touch */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-white/25 pointer-events-none"></div>
-        <span className="relative drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]">{firstLetter}</span>
-      </div>
-    );
-  };
-
   const renderIcon = (b: Bookmark) => {
     if (b.type === "folder") {
       return (
@@ -921,20 +806,15 @@ const BookmarkGrid: React.FC = () => {
       );
     }
 
-    if (b.icon) {
-      if (isEmoji(b.icon)) return <span className="text-2xl">{b.icon}</span>;
-      if (b.icon.startsWith("data:image") || b.icon.startsWith("http")) {
-        return (
-          <img
-            src={b.icon}
-            alt={b.title}
-            className="w-full h-full object-cover rounded-lg"
-          />
-        );
-      }
-    }
-
-    return <FaviconWithFallback url={b.url!} title={b.title} />;
+    return (
+      <SiteFavicon
+        url={b.url}
+        title={b.title}
+        customIcon={b.icon}
+        className="w-8 h-8 object-contain rounded-xl bg-white dark:bg-slate-800 p-1 shadow-xs"
+        fallbackClassName="w-8 h-8 rounded-xl text-xs font-black text-white"
+      />
+    );
   };
 
   const navigateUp = () => {
@@ -969,6 +849,7 @@ const BookmarkGrid: React.FC = () => {
                 key={`top-${b.id}`}
                 onClick={() => {
                   recordClick(b.id);
+                  if (b.url) trackSiteVisit(b.title, b.url);
                   window.open(b.url, "_blank");
                 }}
                 role="button"
@@ -1054,6 +935,7 @@ const BookmarkGrid: React.FC = () => {
                   enterFolder(b.id);
                 } else {
                   recordClick(b.id);
+                  if (b.url) trackSiteVisit(b.title, b.url);
                   window.open(b.url, "_blank");
                 }
               }}
@@ -1138,12 +1020,12 @@ const BookmarkGrid: React.FC = () => {
           {/* Add Button */}
           <button
             onClick={openAdd}
-            className="flex flex-col items-center justify-center p-2 border-2 border-dashed border-white/10 rounded-2xl hover:border-white/20 hover:bg-white/5 transition-all min-h-[78px] gap-1 group"
+            className="flex flex-col items-center justify-center p-2 border-2 border-dashed border-slate-300 dark:border-white/15 rounded-2xl hover:border-indigo-400 dark:hover:border-white/30 hover:bg-slate-100/70 dark:hover:bg-white/5 transition-all min-h-[78px] gap-1 group text-text-muted"
           >
-            <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Plus size={16} className="opacity-50 group-hover:opacity-100" />
+            <div className="w-8 h-8 rounded-full bg-slate-200/70 dark:bg-white/5 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <Plus size={16} className="opacity-70 group-hover:opacity-100" />
             </div>
-            <span className="text-[9px] opacity-50 font-bold group-hover:opacity-100 font-black">
+            <span className="text-[9px] opacity-75 font-bold group-hover:opacity-100 font-black">
               افزودن
             </span>
           </button>

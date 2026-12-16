@@ -59,57 +59,182 @@ async function startServer() {
     });
   });
 
-  // Securely provide configured .env keys for direct client-side consumption
-  app.get("/api/config-keys", (req, res) => {
-    res.json({
-      DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY || "",
-      GEMINI_API_KEY: process.env.GEMINI_API_KEY || ""
-    });
-  });
+  // Real Website Favicon Resolver: fetches directly from target site HTML/icon links first, with CDN fallback + memory cache
+  const faviconCache = new Map<string, { contentType: string; data: Buffer; expiresAt: number }>();
 
-  // Resilient backend-proxied Favicon downloader to bypass Google/favicon blocking on Iranian client ISPs
   app.get("/api/favicon", async (req, res) => {
-    const domain = req.query.domain as string;
-    if (!domain) {
+    const rawDomain = String(req.query.domain || "").trim();
+    if (!rawDomain) {
       return res.status(400).send("Domain is required");
     }
 
-    const cleanDomain = domain.replace(/^(https?:\/\/)?(www\.)?/, "");
+    const hostOnly = rawDomain
+      .replace(/^https?:\/\//i, "")
+      .split("/")[0]
+      .split("?")[0]
+      .trim()
+      .toLowerCase();
 
-    const faviconUrls = [
-      `https://www.google.com/s2/favicons?domain=${cleanDomain}&sz=128`,
-      `https://icons.duckduckgo.com/ip3/${cleanDomain}.ico`,
-      `https://unavatar.io/${cleanDomain}`
-    ];
+    if (!hostOnly || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(hostOnly)) {
+      return res.status(400).send("Invalid domain");
+    }
 
-    for (const url of faviconUrls) {
+    const cached = faviconCache.get(hostOnly);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("Content-Type", cached.contentType);
+      res.setHeader("Cache-Control", "public, max-age=604800");
+      return res.send(cached.data);
+    }
+
+    const ua =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+    const tryFetchIcon = async (iconUrl: string, timeoutMs = 3500): Promise<{ contentType: string; data: Buffer } | null> => {
       try {
-        const response = await fetch(url, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-          },
-          signal: AbortSignal.timeout(4000)
+        const response = await fetch(iconUrl, {
+          headers: { "User-Agent": ua, Accept: "image/*,*/*;q=0.8" },
+          redirect: "follow",
+          signal: AbortSignal.timeout(timeoutMs),
         });
+        if (!response.ok) return null;
+        const ct = (response.headers.get("content-type") || "").toLowerCase();
+        if (!ct.startsWith("image/") && !ct.includes("icon") && !ct.includes("svg")) return null;
+        const buf = Buffer.from(await response.arrayBuffer());
+        if (buf.length < 80) return null;
+        return { contentType: ct.split(";")[0] || "image/x-icon", data: buf };
+      } catch {
+        return null;
+      }
+    };
 
-        if (response.ok) {
-          const contentType = response.headers.get("content-type") || "image/x-icon";
-          res.setHeader("Content-Type", contentType);
-          res.setHeader("Cache-Control", "public, max-age=604800, immutable"); // Cache for 7 days
-          
-          const arrayBuffer = await response.arrayBuffer();
-          const buffer = Buffer.from(arrayBuffer);
-          return res.send(buffer);
+    // 1. Discover real <link rel="icon"> or apple-touch-icon directly from the website's own HTML
+    const candidateUrls: string[] = [];
+    const baseOrigin = `https://${hostOnly}`;
+    try {
+      const htmlRes = await fetch(baseOrigin, {
+        headers: { "User-Agent": ua, Accept: "text/html,*/*;q=0.8" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(3500),
+      });
+      if (htmlRes.ok && (htmlRes.headers.get("content-type") || "").includes("text/html")) {
+        const html = (await htmlRes.text()).slice(0, 65000);
+        const linkRegex = /<link\b[^>]*rel=["'][^"']*(?:apple-touch-icon|icon|shortcut\s+icon)[^"']*["'][^>]*>/gi;
+        const links = html.match(linkRegex) || [];
+        for (const tag of links) {
+          const hrefMatch = tag.match(/href=["']([^"']+)["']/i);
+          if (hrefMatch?.[1]) {
+            try {
+              const resolved = new URL(hrefMatch[1], htmlRes.url || baseOrigin).href;
+              if (/^https?:\/\//i.test(resolved)) {
+                // Prioritize apple-touch-icon & png/svg over tiny .ico
+                if (/apple-touch-icon|\.png|\.svg|\.webp/i.test(tag + resolved)) {
+                  candidateUrls.unshift(resolved);
+                } else {
+                  candidateUrls.push(resolved);
+                }
+              }
+            } catch {}
+          }
         }
-      } catch (err: any) {
-        // Quiet failure to keep terminal/console silent as requested
+      }
+    } catch {}
+
+    // 2. Direct standard site icon paths, then reliable external mirrors
+    candidateUrls.push(
+      `${baseOrigin}/apple-touch-icon.png`,
+      `${baseOrigin}/favicon.ico`,
+      `https://www.google.com/s2/favicons?domain=${hostOnly}&sz=128`,
+      `https://icons.duckduckgo.com/ip3/${hostOnly}.ico`
+    );
+
+    const uniqueCandidates = Array.from(new Set(candidateUrls));
+    for (const url of uniqueCandidates) {
+      const result = await tryFetchIcon(url);
+      if (result) {
+        if (faviconCache.size > 250) {
+          const firstKey = faviconCache.keys().next().value;
+          if (firstKey) faviconCache.delete(firstKey);
+        }
+        faviconCache.set(hostOnly, {
+          ...result,
+          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        });
+        res.setHeader("Content-Type", result.contentType);
+        res.setHeader("Cache-Control", "public, max-age=604800");
+        return res.send(result.data);
       }
     }
 
-    // Default SVG fallback so we always return a valid 200 image response
-    const defaultSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
-    res.setHeader("Content-Type", "image/svg+xml");
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    return res.send(defaultSvg);
+    return res.status(404).send("Icon not found");
+  });
+
+  // Live Financial Markets Proxy for github.com/iran-market/iran-market.github.io
+  const marketCache = new Map<string, { payload: any; expiresAt: number }>();
+
+  app.get("/api/iran-market", async (req, res) => {
+    try {
+      const now = Date.now();
+      const cached = marketCache.get("overview");
+      if (cached && cached.expiresAt > now) {
+        return res.json(cached.payload);
+      }
+
+      const [popularRes, latestRes] = await Promise.all([
+        fetch("https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/popular.json", {
+          signal: AbortSignal.timeout(8000),
+        }),
+        fetch("https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/latest-toman.json", {
+          signal: AbortSignal.timeout(10000),
+        }),
+      ]);
+
+      if (!popularRes.ok && !latestRes.ok) {
+        return res.status(502).json({ error: "خطا در دریافت داده‌های بازار از سرور منبع" });
+      }
+
+      const popularJson = popularRes.ok ? await popularRes.json() : { data: [] };
+      const latestJson = latestRes.ok ? await latestRes.json() : { data: { categories: {} } };
+
+      const payload = {
+        popular: popularJson?.data || [],
+        categories: latestJson?.data?.categories || {},
+        generated_at: latestJson?.data?.generated_at || new Date().toISOString(),
+        generated_at_jalali: latestJson?.data?.generated_at_jalali || "",
+      };
+
+      marketCache.set("overview", { payload, expiresAt: now + 120 * 1000 });
+      return res.json(payload);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "خطا در دریافت اطلاعات بازار" });
+    }
+  });
+
+  app.get("/api/iran-market/history/:symbol", async (req, res) => {
+    try {
+      const symbol = String(req.params.symbol || "").replace(/[^A-Za-z0-9_-]/g, "");
+      if (!symbol) return res.status(400).json({ error: "نماد نامعتبر است" });
+
+      const cacheKey = `hist_${symbol}`;
+      const cached = marketCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return res.json(cached.payload);
+      }
+
+      const histRes = await fetch(
+        `https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/history/${symbol}.json`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (!histRes.ok) {
+        return res.status(404).json({ error: "تاریخچه برای این نماد یافت نشد" });
+      }
+      const histJson = await histRes.json();
+      const points = Array.isArray(histJson?.data) ? histJson.data.slice(-60) : [];
+      const payload = { symbol, points, meta: histJson?.meta || {} };
+      marketCache.set(cacheKey, { payload, expiresAt: Date.now() + 5 * 60 * 1000 });
+      return res.json(payload);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "خطا در دریافت تاریخچه نماد" });
+    }
   });
 
   // Proxy for Open-Meteo weather API to bypass censorship, ISP filtering, and CORS on client device
@@ -747,7 +872,7 @@ async function startServer() {
           try {
             console.log("Processing chat request with DeepSeek model...");
             const systemInstruction = 
-              "شما دستیار هوشمند و فوق‌العاده متخصص نِت‌کافه (کافی‌نت داتیس/دیبا/سایر کافی‌نت‌های پرسرعت ایران) هستید که بر پایه مدل رسمی دیپ‌سیک (DeepSeek) کار می‌کنید. وظیفه شما پاسخ صبورانه، دقیق و مودبانه به متصدی کافی‌نت یا مشتریان او است. شما در زمینه‌های ثبت‌نام‌های اینترنتی روزمره مثل: نهضت ملی مسکن، ثبت‌نام ایران‌خودرو و سایپا، سامانه سخا، سوابق بیمه تأمین اجتماعی، تنظیم اظهارنامه مالیاتی، نوبت‌دهی تعویض پلاک، ثبت‌نام وام ازدواج و فرزندآوری، کارگذاری‌های بیمه و ثبت سوابق تحصیلی تخصص عالی دارید و مراحل کار را گام‌به‌گام و ساده به زبان فارسی بازگو می‌کنید. پاسخ‌ها را در ساختار بسیار خوانا و زیبا ارسال بفرمایید.";
+              "شما دستیار هوشمند فارسی «همیارنت» بر پایه مدل دیپ‌سیک (DeepSeek) هستید. وظیفه شما پاسخ صبورانه، دقیق، کاربردی و مودبانه به پرسش‌های عمومی کاربران در زمینه‌های مختلف از جمله پژوهش، نگارش، برنامه‌نویسی، ترجمه، تحلیل فایل‌ها و راهنمای کارهای روزمره و خدمات آنلاین به زبان فارسی روان است.";
 
             let ocrText = "";
             if (file) {
@@ -835,213 +960,127 @@ async function startServer() {
         }
       }
 
-      const geminiKey = process.env.GEMINI_API_KEY || "AIzaSyAQBKJiqO6tTh90p69p2bp5m8kOIdleR7k";
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (!geminiKey || !geminiKey.trim()) {
+        return res.status(500).json({
+          error: "کلید سرویس جمنای روی سرور پیکربندی نشده است. لطفاً در بخش Settings > Secrets کلید GEMINI_API_KEY را بررسی کنید.",
+        });
+      }
 
       let ocrText = "";
-      let currentParts: any[] = [];
+      const mediaBlocks: any[] = [];
 
-      // Decode or process uploaded files
       if (file) {
-        let base64Data = file;
-        let mime = fileType || "image/png";
-        const commaIndex = file.indexOf(",");
+        let base64Data = String(file);
+        let mime = String(fileType || "image/png");
+        const commaIndex = base64Data.indexOf(",");
         if (commaIndex !== -1) {
-          base64Data = file.substring(commaIndex + 1);
-          const headerMatch = file.match(/^data:([^;]+);base64,/);
-          if (headerMatch) {
-            mime = headerMatch[1];
-          }
+          const headerMatch = base64Data.match(/^data:([^;]+);base64,/);
+          if (headerMatch) mime = headerMatch[1];
+          base64Data = base64Data.substring(commaIndex + 1);
         }
 
-        // If it is a text file (e.g. text/plain, csv, json, html, css, js, ts, tsx)
-        const isTextFile = mime.startsWith("text/") || 
-                           (fileName && (
-                             fileName.endsWith(".txt") || 
-                             fileName.endsWith(".csv") || 
-                             fileName.endsWith(".json") ||
-                             fileName.endsWith(".xml") ||
-                             fileName.endsWith(".html") ||
-                             fileName.endsWith(".css") ||
-                             fileName.endsWith(".js") ||
-                             fileName.endsWith(".ts") ||
-                             fileName.endsWith(".tsx")
-                           ));
+        const isTextFile =
+          mime.startsWith("text/") ||
+          (fileName &&
+            /\.(txt|csv|json|xml|html|css|js|ts|tsx|md)$/i.test(fileName));
 
         if (isTextFile) {
           try {
-            ocrText = Buffer.from(base64Data, 'base64').toString('utf8');
-            console.log(`Successfully read text file of size ${ocrText.length} chars.`);
-          } catch (errDe) {
-            console.warn("Failed to decode text file as UTF8, treating as general file parts");
-          }
+            ocrText = Buffer.from(base64Data, "base64").toString("utf8");
+          } catch {}
         }
-        
+
         if (!isTextFile || !ocrText) {
-          // If it is an image, PDF or other binary file, send as inlineData directly to Gemini
-          currentParts.push({
-            inlineData: {
-              mimeType: mime,
-              data: base64Data
-            }
-          });
-        }
-      }
-
-      let geminiSuccess = false;
-      let geminiReply = "";
-      let geminiErrorMessage = "";
-
-      if (geminiKey && geminiKey.trim()) {
-        try {
-          console.log("Processing chat request with Gemini-3.5-flash model...");
-          const proxyUrl = process.env.VITE_GEMINI_PROXY_URL ? process.env.VITE_GEMINI_PROXY_URL.trim().replace(/\/$/, '') : undefined;
-          const ai = new GoogleGenAI({
-            apiKey: geminiKey.trim(),
-            ...(proxyUrl ? { baseURL: proxyUrl } : {}),
-            httpOptions: {
-              headers: {
-                'User-Agent': 'aistudio-build',
-              }
-            }
-          });
-
-          const contents: any[] = [];
-          let lastRole = "";
-
-          if (history && Array.isArray(history)) {
-            history.forEach((h: any) => {
-              if (h.role && h.text && h.text.trim()) {
-                const targetRole = h.role === "user" ? "user" : "model";
-                if (targetRole !== lastRole) {
-                  contents.push({
-                    role: targetRole,
-                    parts: [{ text: h.text }]
-                  });
-                  lastRole = targetRole;
-                } else {
-                  if (contents.length > 0) {
-                    contents[contents.length - 1].parts[0].text += "\n" + h.text;
-                  }
-                }
-              }
+          if (mime.startsWith("image/")) {
+            mediaBlocks.push({
+              type: "image",
+              mime_type: mime,
+              data: base64Data,
             });
-          }
-
-          let formattedMessage = message || "";
-          if (ocrText && ocrText.trim()) {
-            formattedMessage = `[محتوای فایل ضمیمه شده "${fileName || "document.txt"}":\n----\n${ocrText}\n----]\n\nپرسش یا امور درخواستی کاربر درباره فایل: ${message || "این فایل را تحلیل، خلاصه یا ترجمه کنید."}`;
-          }
-
-          if (formattedMessage.trim()) {
-            currentParts.push({ text: formattedMessage });
-          } else if (file && currentParts.length === 0) {
-            currentParts.push({ text: "لطفا این تصویر، سند یا فایلی که متصل به سیستم کافی‌نت است را تحلیل و متنش را استخراج و بررسی کنید." });
-          }
-
-          if (currentParts.length > 0) {
-            if (lastRole === "user" && contents.length > 0) {
-              contents[contents.length - 1].parts.push(...currentParts);
-            } else {
-              contents.push({
-                role: "user",
-                parts: currentParts
-              });
-            }
-          }
-
-          // Ensure contents list starts with user
-          if (contents.length > 0 && contents[0].role !== "user") {
-            contents.shift();
-          }
-
-          if (contents.length === 0) {
-            contents.push({
-              role: "user",
-              parts: [{ text: message || "سلام" }]
-            });
-          }
-
-          const systemInstruction = 
-            "شما دستیار هوشمند و فوق‌العاده متخصص نِت‌کافه (کافی‌نت داتیس/دیبا/سایر کافی‌نت‌های پرسرعت ایران) هستید که بر پایه مدل رسمی گوگل جمنای (Gemini) به طور مستقیم کار می‌کنید. وظیفه شما پاسخ صبورانه، دقیق و مودبانه به متصدی کافی‌نت یا مشتریان او است. شما در زمینه‌های ثبت‌نام‌های اینترنتی روزمره مثل: نهضت ملی مسکن، ثبت‌نام ایران‌خودرو و سایپا، سامانه سخا، سوابق بیمه تأمین اجتماعی، تنظیم اظهارنامه مالیاتی، نوبت‌دهی تعویض پلاک، ثبت‌نام وام ازدواج و فرزندآوری، کارگذاری‌های بیمه و ثبت سوابق تحصیلی تخصص عالی دارید و مراحل کار را گام‌به‌گام و ساده به زبان فارسی بازگو می‌کنید. همچنین قابلیت دریافت فایل‌های تصویر، متنی، و PDF جهت خواندن را دارا هستید و با دقت فراوان آن‌ها را مطالعه و بررسی می‌کنید. پاسخ‌ها را در ساختار بسیار خوانا و زیبا ارسال بفرمایید.";
-
-          const response = await ai.models.generateContent({
-            model: "gemini-3.5-flash",
-            contents: contents,
-            config: {
-              systemInstruction: systemInstruction,
-              temperature: 0.7
-            }
-          });
-
-          if (response && response.text) {
-            geminiReply = response.text;
-            geminiSuccess = true;
           } else {
-            geminiErrorMessage = "پاسخ خالی از جمنای دریافت شد.";
+            mediaBlocks.push({
+              type: "document",
+              mime_type: mime || "application/pdf",
+              data: base64Data,
+            });
           }
-        } catch (geminiErr: any) {
-          console.error("Gemini API call failed inside /api/chat:", geminiErr);
-          geminiErrorMessage = geminiErr.message || String(geminiErr);
         }
       }
 
-      if (geminiSuccess && geminiReply) {
-        if (fallbackTriggered) {
-          geminiReply += "\n\n*(دستیار: به دلیل عدم موجودی یا عدم پاسخ‌دهی موقت سرور دیپ‌سیک، این پاسخ به طور خودکار و هوشمند توسط مدل زاپاس گوگل جمنای (Gemini) صادر شد.)*";
-        }
-        return res.json({ text: geminiReply });
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey.trim(),
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
+
+      const systemInstruction =
+        "شما دستیار هوشمند فارسی «همیارنت» مبتنی بر جمنای هستید. وظیفه شما پاسخ دقیق، صبورانه، شفاف و کاربردی به پرسش‌های کاربران در زمینه‌های پژوهش، نگارش، ترجمه، برنامه‌نویسی، تحلیل تصویر و اسناد (PDF و فایل متنی) و راهنمایی امور روزمره به زبان فارسی روان و ساختاریافته است.";
+
+      let formattedMessage = String(message || "").trim();
+      if (ocrText && ocrText.trim()) {
+        formattedMessage = `[محتوای فایل ضمیمه "${fileName || "document.txt"}":\n----\n${ocrText}\n----]\n\nدرخواست کاربر: ${
+          formattedMessage || "این فایل را بررسی، تحلیل و خلاصه کن."
+        }`;
+      }
+      if (!formattedMessage && mediaBlocks.length > 0) {
+        formattedMessage = "لطفاً این تصویر یا سند پیوست شده را تحلیل و بررسی کن و نکات مهم یا متن آن را به فارسی توضیح بده.";
       }
 
-      // If key fails or is missing, use local high-fidelity rules engine but brand it as Gemini
-      console.warn("Gemini API is missing or failed. Utilizing local fallback branded as Gemini.");
-      const lowerMsg = (message || "").toLowerCase();
-      let fallbackText = "";
+      // Build multi-turn input array cleanly for ai.interactions.create
+      const turns: any[] = [];
+      if (Array.isArray(history)) {
+        for (const h of history.slice(-14)) {
+          if (h?.text && String(h.text).trim()) {
+            const textVal = String(h.text).trim();
+            if (h.role === "user") {
+              turns.push({ type: "user_input", content: [{ type: "text", text: textVal }] });
+            } else {
+              turns.push({ type: "model_output", content: [{ type: "text", text: textVal }] });
+            }
+          }
+        }
+      }
 
-      if (lowerMsg.includes("مسکن") || lowerMsg.includes("ملی")) {
-        fallbackText = "📋 **راهنمای گام‌به‌گام نهضت ملی مسکن (دستیار آفلاین جمنای):**\n\n" +
-          "۱. ابتدا وارد سامانه مسکن وزارت راه شوید: `saman.mrud.ir`\n" +
-          "۲. بر روی بخش **ثبت نام مسکن ملی** ضربه بزنید.\n" +
-          "۳. کد ملی متقاضی و شماره همراه متعلق به کدملی وی را وارد نمایید.\n" +
-          "۴. کد تایید پیامکی را ثبت و مشخصات کامل هویتی خود و اعضای تحت تکفل را تکمیل فرمایید.\n" +
-          "۵. مدارک مورد نیاز (تصویر شناسنامه، کارت ملی، تاییدیه سکونت پنج ساله نظیر فیش برق، آب یا اجاره‌نامه رسمی هولوگرام‌دار) را اسکن و بارگذاری کنید.\n" +
-          "۶. پس از اتمام، کد رهگیری ثبت‌نام را به مشتری تحویل داده و برگه ثبت نام نهایی را پرینت بگیرید.";
-      } else if (lowerMsg.includes("بیمه") || lowerMsg.includes("تامین") || lowerMsg.includes("سابقه")) {
-        fallbackText = "🩺 **راهنمای استخراج سوابق جزیی بیمه تأمین اجتماعی (دستیار آفلاین جمنای):**\n\n" +
-          "۱. مراجعه به درگاه رسمی خدمات الکترونیک تأمین اجتماعی به آدرس: `eservices.tamin.ir`\n" +
-          "۲. در صورت عضویت، با ورود کد ملی و رمز عبور وارد پورتال شوید.\n" +
-          "۳. در صورت عدم عضویت، روی **ثبت نام** کلیک کرده و مراحل احراز تلفن همراه متقاضی را سپری کنید.\n" +
-          "۴. پس از ورود به سیستم، از منوی بالا به مسیر بروید: **بیمه‌شدگان** -> **خدمات سابقه** -> **کلیه سوابق**.\n" +
-          "۵. جدول ماه‌های بیمه‌ای نمایش داده می‌شود. بر روی دکمه **دانلود فایل PDF سوابق تلفیقی** کلیک کرده و فایل مربوطه را چاپ یا ذخیره نمایید.";
-      } else if (lowerMsg.includes("سخا") || lowerMsg.includes("نظام") || lowerMsg.includes("سربازی")) {
-        fallbackText = "🎖️ **مراحل ورود و کار با سامانه سخا نظام وظیفه (دستیار آفلاین جمنای):**\n\n" +
-          "۱. وبگاه اختصاصی `sakha.epolice.ir` را باز کنید.\n" +
-          "۲. کدملی فرد متقاضی را به عنوان نام کاربری قرار دهید.\n" +
-          "۳. رمز عبور سخا را درج کنید (اگر رمز را ندارد، دکمه فراموشی رمز را با در اختیار داشتن خط موبایل متقاضی کلیک کنید).\n" +
-          "۴. جهت خروج از کشور دانشجویی، درخواست معافیت تحصیلی یا پزشکی و بررسی آخرین وضعیت خدمت از تب خدمات الکترونیک اقدام نمایید.";
-      } else if (lowerMsg.includes("مالیات") || lowerMsg.includes("اظهارنامه") || lowerMsg.includes("تبصره")) {
-        fallbackText = "💼 **راهنما و نکات ثبت اظهارنامه مالیاتی کافی‌نتی (دستیار آفلاین جمنای):**\n\n" +
-          "۱. به درگاه ملی خدمات الکترونیک مالیاتی وارد شوید: `my.tax.gov.ir`\n" +
-          "۲. ورود از طریق کدملی مودی یا استفاده از پنجره خدمات هوشمند دولت.\n" +
-          "۳. ورود به به بخش **پرونده‌های مالیاتی** -> **اظهارنامه عملکرد عملکرد حقیقی**.\n" +
-          "۴. انتخاب سال عملکرد و کلیک بر روی دکمه ارسال جدید.\n" +
-          "۵. در صورت استفاده از تسهیلات **تبصره ماده ۱۰۰**، فرم ساده‌سازی شده را انتخاب کرده و میزان فروش سالانه را تایید نهایی کنید.";
+      const currentContent: any[] = [...mediaBlocks];
+      if (formattedMessage) {
+        currentContent.push({ type: "text", text: formattedMessage });
+      }
+
+      let interactionInput: any;
+      if (turns.length > 0) {
+        turns.push({ type: "user_input", content: currentContent });
+        interactionInput = turns;
+      } else if (mediaBlocks.length > 0) {
+        interactionInput = currentContent;
       } else {
-        fallbackText = "👋 **سلام! من دستیار هوشمند جمنای (Gemini) اختصاصی تحت شبکه نِت‌کافه هستم.**\n\n" +
-          "من به عنوان یک راهنمای همه‌کاره برای ثبت‌نام‌های کشوری، امور بیمه‌ای، نظام وظیفه، مالیات و خواندن و بررسی کتبی فایل‌ها آماده پاسگویی هستم.\n\n" +
-          (geminiErrorMessage ? `⚠️ *خطای فنی متصل شدن به سرور جمنای: ${geminiErrorMessage}*\n\n` : "") +
-          "💡 لطفاً حوزه کار خود را مکتوب فرمایید تا گام‌به‌گام راهنمایی‌تان کنم.";
+        interactionInput = formattedMessage || "سلام";
       }
 
-      if (fallbackTriggered) {
-        fallbackText += "\n\n*(دستیار: به دلیل عدم موجودی یا عدم پاسخ‌دهی موقت سرور دیپ‌سیک، این پاسخ به طور خودکار و هوشمند توسط سامانه آفلاین صادر شد.)*";
+      const interaction = await ai.interactions.create({
+        model: "gemini-4-hydrogen",
+        input: interactionInput,
+        system_instruction: systemInstruction,
+        store: false,
+      });
+
+      const replyText = interaction?.output_text?.trim();
+      if (!replyText) {
+        return res.status(502).json({
+          error: "پاسخ متنی از مدل جمنای دریافت نشد. لطفاً دوباره تلاش کنید.",
+        });
       }
 
-      return res.json({ text: fallbackText });
+      return res.json({ text: replyText });
     } catch (chatError: any) {
       console.error("Gemini Chat API route error:", chatError);
-      res.status(500).json({ 
-        error: "متاسفانه برقراری ارتباط با چت جمنای با خطا مواجه شد.", 
-        details: chatError.message || String(chatError) 
+      const errMsg = chatError?.message || String(chatError);
+      return res.status(500).json({
+        error: `خطا در ارتباط با هوش مصنوعی جمنای: ${errMsg}`,
+        details: errMsg,
       });
     }
   });
@@ -1091,7 +1130,7 @@ async function startServer() {
         visitor = {
           id: "visitor_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
           mobile: cleanMobile,
-          fullName: fullName ? String(fullName).trim() : "کاربر جدید کافی‌نت",
+          fullName: fullName ? String(fullName).trim() : "کاربر همیارنت",
           registeredAt: new Date().toISOString(),
           lastActive: new Date().toISOString(),
           deviceSessionId: deviceSessionId || ("device_" + Math.random().toString(36).substring(2, 11)),

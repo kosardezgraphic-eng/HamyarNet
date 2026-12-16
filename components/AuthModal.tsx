@@ -11,9 +11,9 @@ interface AuthModalProps {
 
 const DEFAULT_ADMIN: UserType = {
     id: 'default_admin',
-    fullName: 'مدیر سیستم',
+    fullName: 'کاربر همیارنت',
     mobile: 'admin',
-    storeName: 'کافی‌نت پرو',
+    storeName: 'همیارنت',
     password: 'admin',
     role: 'admin',
     isGoogleAuth: false
@@ -177,7 +177,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                             id: 'visitor_' + regData.visitor.mobile,
                             fullName: regData.visitor.fullName,
                             mobile: regData.visitor.mobile,
-                            storeName: 'پورتال مشتریان کافی‌نت',
+                            storeName: 'حساب کاربری همیارنت',
                             role: 'visitor',
                             isGoogleAuth: false
                         };
@@ -217,7 +217,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                 id: 'visitor_' + username,
                 fullName: offlineVisitor.fullName,
                 mobile: username,
-                storeName: 'پورتال آفلاین کافی‌نت',
+                storeName: 'حساب همیارنت',
                 role: 'visitor',
                 isGoogleAuth: false
             };
@@ -327,9 +327,9 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
             id: 'google_' + user.uid, 
             fullName: user.displayName || 'کاربر گوگل', 
             mobile: '09120000000', 
-            storeName: 'کافی‌نت گوگل', 
+            storeName: 'همیارنت', 
             isGoogleAuth: true,
-            role: 'admin' // Enable admin access when logging in with Google
+            role: 'admin'
         };
         
         setSuccessMsg(`خوش آمدید ${googleUser.fullName}! اتصال گوگل درایو برقرار شد.`);
@@ -356,19 +356,20 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-slate-900 flex items-center justify-center p-4 bg-[url('/backgrounds/scenic6.jpg')] bg-cover bg-center">
-      <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm"></div>
+    <div className="fixed inset-0 z-[9999] bg-slate-900/70 backdrop-blur-md flex items-center justify-center p-4 bg-[url('/assets/images/tehran_blossom_bg.jpg')] bg-cover bg-center">
+      <div className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm"></div>
       <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden relative animate-in zoom-in-95 duration-300">
         <button onClick={onSkip} className="absolute top-4 left-4 z-20 p-2 bg-black/20 hover:bg-black/40 text-white rounded-full transition-colors" title="بستن / ورود مهمان">
             <X size={20} />
         </button>
-        <div className="h-32 bg-gradient-to-r from-blue-600 to-indigo-600 flex items-center justify-center relative overflow-hidden">
+        <div className="h-32 bg-gradient-to-r from-indigo-600 to-violet-600 flex flex-col items-center justify-center relative overflow-hidden">
             <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
-            <h1 className="text-3xl font-black text-white tracking-tight relative z-10">NetCafé Pro</h1>
+            <h1 className="text-3xl font-black text-white tracking-tight relative z-10">همیارنت</h1>
+            <p className="text-xs text-white/85 relative z-10 mt-1">صفحه شروع هوشمند شما</p>
         </div>
         <div className="p-8">
             <h2 className="text-lg font-bold text-slate-800 text-center mb-6">
-                {mode === 'login' ? 'درگاه ورود یکپارچه کافی‌نت' : 'ثبت‌نام جدید در کافی‌نت'}
+                {mode === 'login' ? 'ورود به حساب همیارنت' : 'ساخت حساب کاربری همیارنت'}
             </h2>
             
             {successMsg ? (
@@ -478,7 +479,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                                         className="text-slate-500 hover:text-slate-700 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer mx-auto"
                                     >
                                         <Compass size={14} />
-                                        ادامه به عنوان مهمان کافی‌نت
+                                        ادامه به عنوان مهمان
                                     </button>
                                 </div>
                             </div>
@@ -532,7 +533,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                                     className="text-slate-500 hover:text-slate-700 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer mx-auto"
                                 >
                                     <Compass size={14} />
-                                    ادامه به عنوان مهمان کافی‌نت
+                                    ادامه به عنوان مهمان
                                 </button>
                             </div>
                         </div>
@@ -578,7 +579,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onLogin, onSkip }) => {
                     )}
                 </div>
             </div>
-            <p className="text-center text-[10px] text-slate-400 mt-6 font-bold">با ورود به برنامه، قوانین و مقررات NetCafé Pro را می‌پذیرید.</p>
+            <p className="text-center text-[10px] text-slate-400 mt-6 font-bold">با ورود به برنامه، قوانین و مقررات همیارنت را می‌پذیرید.</p>
         </div>
       </div>
     </div>
