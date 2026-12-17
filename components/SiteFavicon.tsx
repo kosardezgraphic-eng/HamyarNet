@@ -41,9 +41,15 @@ export const SiteFavicon: React.FC<SiteFaviconProps> = ({
       isBlocked = localStorage.getItem('cafenet_backend_blocked') === 'true';
     } catch {}
 
-    // 1. Server HTML-scraped + cached real site icon (pulls <link rel="icon"> / apple-touch-icon directly from the website)
-    if (!isExtension || !isBlocked) {
-      list.push(getResilientApiUrl(`/api/favicon?domain=${encodeURIComponent(hostname)}`));
+    // 1. Use the backend favicon resolver only while the backend is known to be reachable.
+    // getResilientApiUrl intentionally throws when the offline flag is set; never let
+    // that escape useMemo and crash the SiteFavicon React component.
+    if (!isBlocked) {
+      try {
+        list.push(getResilientApiUrl(`/api/favicon?domain=${encodeURIComponent(hostname)}`));
+      } catch {
+        // Continue with public favicon providers below.
+      }
     }
     // 2. Direct standard site icon & Google/DuckDuckGo real site icon endpoints
     list.push(
