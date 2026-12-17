@@ -100,6 +100,7 @@ const AssetIcon: React.FC<{ item: MarketTickerItem; size?: 'sm' | 'md' }> = ({ i
           loading="lazy"
         />
       ) : visual.glyph}
+    </span>
   );
 };
 
