@@ -58,6 +58,12 @@ const getAssetVisual = (item: MarketTickerItem): AssetVisual => {
   if (/sol|solana|سولانا/.test(identity)) return { glyph: '◎', tone: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400' };
   if (/xrp|ریپل/.test(identity)) return { glyph: '✕', tone: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' };
 
+  if (/coin|سکه|emami|بهار آزادی/.test(identity) || category === 'coin') return { glyph: '🪙', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' };
+  if (/gold|طلا|گرم/.test(identity) || category === 'gold' || category === 'precious_metal') return { glyph: '🥇', tone: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400' };
+  if (/silver|نقره/.test(identity)) return { glyph: '🥈', tone: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' };
+  if (/oil|نفت|گاز/.test(identity) || category === 'energy') return { glyph: '🛢️', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
+  if (/copper|مس/.test(identity)) return { glyph: '🟠', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
+
   if (/usd|dollar|دلار/.test(identity)) return { glyph: '', flagCode: 'us', tone: 'bg-slate-500/10' };
   if (/eur|euro|یورو/.test(identity)) return { glyph: '', flagCode: 'eu', tone: 'bg-blue-500/10' };
   if (/gbp|pound|پوند/.test(identity)) return { glyph: '', flagCode: 'gb', tone: 'bg-blue-500/10' };
@@ -70,11 +76,6 @@ const getAssetVisual = (item: MarketTickerItem): AssetVisual => {
   if (/chf|فرانک سوئیس/.test(identity)) return { glyph: '', flagCode: 'ch', tone: 'bg-rose-500/10' };
   if (/irr|irt|ریال|تومان ایران/.test(identity)) return { glyph: '', flagCode: 'ir', tone: 'bg-emerald-500/10' };
 
-  if (/coin|سکه|emami|بهار آزادی/.test(identity) || category === 'coin') return { glyph: '🪙', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' };
-  if (/gold|طلا|گرم/.test(identity) || category === 'gold' || category === 'precious_metal') return { glyph: '🥇', tone: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400' };
-  if (/silver|نقره/.test(identity)) return { glyph: '🥈', tone: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' };
-  if (/oil|نفت|گاز/.test(identity) || category === 'energy') return { glyph: '🛢️', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
-  if (/copper|مس/.test(identity)) return { glyph: '🟠', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
   if (category === 'crypto') return { glyph: '₿', tone: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' };
   if (category === 'index' || /index|شاخص|بورس/.test(identity)) return { glyph: '📈', tone: 'bg-sky-500/15 text-sky-600 dark:text-sky-400' };
   if (category === 'commodity') return { glyph: '⚒️', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
