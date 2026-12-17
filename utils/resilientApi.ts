@@ -18,20 +18,12 @@ export const DEFAULT_CLOUDFLARE_WORKER_URL =
  * Retrieves the Cloudflare Worker proxy URL from local override, env, or default worker URL
  */
 export const getProxyUrl = (): string => {
-  let localOverride = '';
-  try {
-    if (typeof window !== 'undefined') {
-      localOverride = localStorage.getItem('GEMINI_PROXY_URL_LOCAL') || '';
-    }
-  } catch {}
-  if (localOverride.trim()) return localOverride.trim();
-
+  // The AI proxy endpoint is an internal application setting, not a user-editable option.
   let envProxy = '';
   try {
     envProxy = (import.meta as any).env?.VITE_GEMINI_PROXY_URL || '';
   } catch {}
   if (envProxy.trim()) return envProxy.trim();
-
   return DEFAULT_CLOUDFLARE_WORKER_URL;
 };
 
@@ -97,90 +89,31 @@ export const getTargetBaseUrl = (): string => {
   return "https://ais-pre-lbkzv33gme7gqllfajei7a-26096892793.us-east1.run.app";
 };
 
-// Global Fetch Interceptor for Header-Based Proxies
+// Route Gemini API calls through the internal Cloudflare AI bridge only.
+// News RSS, Google Drive, and the application's regular backend requests stay direct.
 if (typeof window !== 'undefined') {
   const originalFetch = window.fetch;
   try {
     Object.defineProperty(window, 'fetch', {
       value: async function (input: RequestInfo | URL, init?: RequestInit) {
         let urlStr = typeof input === 'string' ? input : (input as any).url || '';
-        const proxyUrl = getProxyUrl();
-        const useProxy = localStorage.getItem('cafenet_use_proxy') === 'true';
-        const proxyFormat = localStorage.getItem('cafenet_proxy_format') || 'origin-replacement';
-        const targetBase = getTargetBaseUrl();
-        
-        // 1. Intercept Google APIs (Gemini & Google Drive) and route them through the proxy
-        if (proxyUrl) {
-          const isGeminiUrl = urlStr.includes('generativelanguage.googleapis.com');
-          const isGoogleApiUrl = urlStr.includes('googleapis.com') && !urlStr.includes(proxyUrl);
-          
-          if (isGeminiUrl || isGoogleApiUrl) {
-            const cleanProxyUrl = proxyUrl.replace(/\/$/, '');
-            const urlObj = new URL(urlStr);
-            const targetOrigin = urlObj.origin; // e.g., "https://generativelanguage.googleapis.com" or "https://www.googleapis.com"
-            const cleanPath = urlObj.pathname + urlObj.search;
-            
-            urlStr = `${cleanProxyUrl}${cleanPath}`;
-            input = urlStr;
-            
-            const modifiedInit: RequestInit = { ...(init || {}) };
-            const headers = new Headers(modifiedInit.headers || {});
-            
-            // Inject routing target headers
-            headers.set('x-target', targetOrigin);
-            headers.set('Target-URL', targetOrigin);
-            headers.set('x-upstream', targetOrigin);
-            
-            modifiedInit.headers = headers;
-            return originalFetch.call(this, input, modifiedInit);
-          }
+        if (urlStr.includes('generativelanguage.googleapis.com')) {
+          const proxyUrl = getProxyUrl().replace(/\\/$/, '');
+          const urlObj = new URL(urlStr);
+          const headers = new Headers(init?.headers || {});
+          headers.set('x-target', urlObj.origin);
+          headers.set('Target-URL', urlObj.origin);
+          headers.set('x-upstream', urlObj.origin);
+          const modifiedInit: RequestInit = { ...(init || {}), headers };
+          return originalFetch.call(this, `${proxyUrl}${urlObj.pathname}${urlObj.search}`, modifiedInit);
         }
-        
-        // 2. Auto-rewrite relative /api requests if proxy is active and the URL is relative or run.app
-        if (useProxy && proxyUrl) {
-          const cleanProxyUrl = proxyUrl.replace(/\/$/, '');
-          if (urlStr.startsWith('/api/') || (urlStr.includes('.run.app') && !urlStr.includes(proxyUrl))) {
-            const cleanPath = urlStr.startsWith('http') ? new URL(urlStr).pathname + new URL(urlStr).search : urlStr;
-            if (proxyFormat === 'origin-replacement') {
-              urlStr = `${cleanProxyUrl}${cleanPath}`;
-            } else {
-              urlStr = `${cleanProxyUrl}/${targetBase.replace(/^\/+/, '')}${cleanPath}`;
-            }
-            input = urlStr;
-          }
-        }
-        
-        // 3. Inject routing headers for general requests targeting the proxy directly
-        if (proxyUrl && urlStr.includes(proxyUrl)) {
-          const modifiedInit: RequestInit = { ...(init || {}) };
-          const headers = new Headers(modifiedInit.headers || {});
-          
-          // If no target is already specified, dynamically detect the target to prevent routing Gemini/Drive requests to our backend
-          if (!headers.has('x-target') && !headers.has('Target-URL') && !headers.has('x-upstream')) {
-            let detectedTarget = targetBase;
-            
-            if (urlStr.includes('/v1beta/') || urlStr.includes('/v1/') || urlStr.includes('models/')) {
-              detectedTarget = 'https://generativelanguage.googleapis.com';
-            } else if (urlStr.includes('/drive/') || urlStr.includes('/upload/') || urlStr.includes('files') || urlStr.includes('googleapis.com')) {
-              detectedTarget = 'https://www.googleapis.com';
-            }
-            
-            headers.set('x-target', detectedTarget);
-            headers.set('Target-URL', detectedTarget);
-            headers.set('x-upstream', detectedTarget);
-          }
-          
-          modifiedInit.headers = headers;
-          return originalFetch.call(this, input, modifiedInit);
-        }
-        
         return originalFetch.call(this, input, init);
       },
       writable: true,
       configurable: true
     });
   } catch (err) {
-    console.warn("Could not override window.fetch:", err);
+    console.warn('Could not install Gemini proxy interceptor:', err);
   }
 }
 
@@ -194,105 +127,34 @@ export const checkBackendStatus = async (): Promise<boolean> => {
 
   activeCheckPromise = (async () => {
     const targetBase = getTargetBaseUrl();
+    const healthUrl =
+      typeof window !== 'undefined' &&
+      (window.location.protocol === 'file:' || window.location.protocol === 'chrome-extension:')
+        ? `${targetBase}/api/health`
+        : '/api/health';
 
-    // 1. Try Direct Connection first
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-      let healthUrl = '/api/health';
-      if (typeof window !== 'undefined' && (window.location.protocol === 'file:' || window.location.protocol === 'chrome-extension:')) {
-        healthUrl = `${targetBase}/api/health`;
-      }
-
-      const response = await fetch(healthUrl, { 
+      const response = await fetch(healthUrl, {
         method: 'GET',
-        signal: controller.signal 
+        signal: AbortSignal.timeout(5000),
       });
-      
-      clearTimeout(timeoutId);
-
-      if (response.status === 200) {
-        cachedIsBlocked = false;
-        cachedUseProxy = false;
-        localStorage.setItem('cafenet_backend_blocked', 'false');
+      const blocked = response.status !== 200;
+      cachedIsBlocked = blocked;
+      try {
+        localStorage.setItem('cafenet_backend_blocked', String(blocked));
         localStorage.setItem('cafenet_use_proxy', 'false');
-        return false;
-      }
-    } catch (err) {
-      console.log("Direct connection to Cafenet Backend is blocked (GFE sanction/offline). Trying Proxy...");
-    }
-
-    // 2. Direct call failed or timed out. Try to connect via Proxy if available!
-    const proxyUrl = getProxyUrl();
-    if (proxyUrl) {
-      const cleanProxyUrl = proxyUrl.replace(/\/$/, '');
-
-      // Format A: Origin-Replacement / Header-Based
+        localStorage.removeItem('cafenet_proxy_format');
+      } catch {}
+      return blocked;
+    } catch {
+      cachedIsBlocked = true;
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3000);
-        
-        const response = await fetch(`${cleanProxyUrl}/api/health`, {
-          method: 'GET',
-          signal: controller.signal,
-          headers: {
-            'x-target': targetBase,
-            'Target-URL': targetBase,
-            'x-upstream': targetBase
-          }
-        });
-        
-        clearTimeout(timeoutId);
-        
-        if (response.status === 200) {
-          console.log("Successfully connected to Cafenet Backend through Gemini Proxy (Origin-Replacement Mode)!");
-          cachedIsBlocked = false;
-          cachedUseProxy = true;
-          cachedProxyFormat = 'origin-replacement';
-          localStorage.setItem('cafenet_backend_blocked', 'false');
-          localStorage.setItem('cafenet_use_proxy', 'true');
-          localStorage.setItem('cafenet_proxy_format', 'origin-replacement');
-          return false;
-        }
-      } catch (proxyErr) {
-        console.warn("Proxy (Origin-Replacement Mode) attempt failed:", proxyErr);
-      }
-
-      // Format B: Path-Appended
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3000);
-        
-        const proxiedHealthUrl = `${cleanProxyUrl}/${targetBase.replace(/^\/+/, '')}/api/health`;
-        const response = await fetch(proxiedHealthUrl, {
-          method: 'GET',
-          signal: controller.signal
-        });
-        
-        clearTimeout(timeoutId);
-        
-        if (response.status === 200) {
-          console.log("Successfully connected to Cafenet Backend through Gemini Proxy (Path-Appended Mode)!");
-          cachedIsBlocked = false;
-          cachedUseProxy = true;
-          cachedProxyFormat = 'path-appended';
-          localStorage.setItem('cafenet_backend_blocked', 'false');
-          localStorage.setItem('cafenet_use_proxy', 'true');
-          localStorage.setItem('cafenet_proxy_format', 'path-appended');
-          return false;
-        }
-      } catch (proxyErr) {
-        console.warn("Proxy (Path-Appended Mode) attempt failed:", proxyErr);
-      }
+        localStorage.setItem('cafenet_backend_blocked', 'true');
+        localStorage.setItem('cafenet_use_proxy', 'false');
+        localStorage.removeItem('cafenet_proxy_format');
+      } catch {}
+      return true;
     }
-
-    // If both direct and proxy failed, mark as blocked/offline to trigger mock fallbacks
-    cachedIsBlocked = true;
-    cachedUseProxy = false;
-    localStorage.setItem('cafenet_backend_blocked', 'true');
-    localStorage.setItem('cafenet_use_proxy', 'false');
-    return true;
   })();
 
   try {
@@ -322,32 +184,16 @@ export const resetBackendStatusCache = () => {
  * avoiding the browser triggering 403 failures on the console.
  */
 export const getResilientApiUrl = (path: string): string => {
-  const useProxy = localStorage.getItem('cafenet_use_proxy') === 'true';
-  const isBlocked = localStorage.getItem('cafenet_backend_blocked') === 'true';
-  const proxyFormat = localStorage.getItem('cafenet_proxy_format') || 'origin-replacement';
+  const isBlocked = typeof localStorage !== 'undefined' &&
+    localStorage.getItem('cafenet_backend_blocked') === 'true';
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  const targetBase = getTargetBaseUrl();
-
-  if (useProxy) {
-    const proxyUrl = getProxyUrl();
-    const cleanProxyUrl = proxyUrl.replace(/\/$/, '');
-    
-    if (proxyFormat === 'origin-replacement') {
-      return `${cleanProxyUrl}${cleanPath}`;
-    } else {
-      const fullTarget = `${targetBase}${cleanPath}`;
-      return `${cleanProxyUrl}/${fullTarget.replace(/^\/+/, '')}`;
-    }
-  }
-
   if (isBlocked) {
     throw new Error('CafenetAPI: Backend is currently offline/blocked. Directing to offline mock state.');
   }
-
-  if (typeof window !== 'undefined' && (window.location.protocol === 'file:' || window.location.protocol === 'chrome-extension:')) {
-    return `${targetBase}${cleanPath}`;
+  if (typeof window !== 'undefined' &&
+      (window.location.protocol === 'file:' || window.location.protocol === 'chrome-extension:')) {
+    return `${getTargetBaseUrl()}${cleanPath}`;
   }
-
   return cleanPath;
 };
 
