@@ -19,35 +19,56 @@ import {
   toJalali,
   toPersianDigits,
 } from '../utils/jalali';
-import { getResilientApiUrl, safeFetch } from '../utils/resilientApi';
 import type { Task, UserEvent } from '../types';
 
-interface TimeIrOccasion {
+interface CalendarOccasion {
   title: string;
   isHoliday: boolean;
-  dateString?: string;
-  base?: number;
 }
 
-interface TimeIrHijri {
+interface CalendarHijriDate {
   day: number;
   month: number;
   year: number;
   monthName: string;
+  estimate?: boolean;
 }
 
-interface TimeIrDayInfo {
-  occasions: TimeIrOccasion[];
+interface CalendarDayInfo {
+  occasions: CalendarOccasion[];
   isHoliday: boolean;
-  hijri?: TimeIrHijri;
+  hijri?: CalendarHijriDate;
 }
 
-interface TimeIrMonthResponse {
+interface CalendarMonthResponse {
   year: number;
   month: number;
   synced: boolean;
   source: string;
-  eventsByDay: Record<number, TimeIrDayInfo>;
+  eventsByDay: Record<number, CalendarDayInfo>;
+}
+
+interface PersianCalendarApiDay {
+  day: number;
+  is_current_month?: boolean;
+  is_holiday?: boolean;
+  hijri?: {
+    day: number;
+    month: number;
+    year: number;
+    month_name_fa?: string;
+    estimate?: boolean;
+  };
+  events?: Array<{
+    title_fa: string;
+    is_holiday?: boolean;
+  }>;
+}
+
+interface PersianCalendarApiResponse {
+  year: number;
+  month: number;
+  calendar: PersianCalendarApiDay[][];
 }
 
 interface JalaliCalendarProps {
@@ -96,7 +117,7 @@ const EVENT_COLORS = [
   { id: 'sky-500', label: 'آبی', dot: 'bg-sky-500', badge: 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/25' },
 ];
 
-const TIMEIR_CACHE_KEY = 'hamyarnet_timeir_cache_v1';
+const PERSIAN_CALENDAR_CACHE_KEY = 'hamyarnet_persian_calendar_cache_v1';
 
 const isSameGregorianDay = (d1: Date, d2: Date) =>
   d1.getFullYear() === d2.getFullYear() &&
@@ -133,7 +154,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
   const [currentMonth, setCurrentMonth] = useState<number>(todayJalali.jm);
   const [selectedDay, setSelectedDay] = useState<number>(todayJalali.jd);
 
-  const [timeIrData, setTimeIrData] = useState<TimeIrMonthResponse | null>(null);
+  const [calendarData, setCalendarData] = useState<CalendarMonthResponse | null>(null);
   const [syncLoading, setSyncLoading] = useState(false);
 
   const [events, setEvents] = useState<UserEvent[]>(readEventsStorage);
@@ -159,11 +180,11 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     };
   }, []);
 
-  const fetchTimeIrMonth = async (year: number, month: number, forceRefresh = false) => {
+  const fetchPersianCalendarMonth = async (year: number, month: number, forceRefresh = false) => {
     const cacheKey = `${year}-${month}`;
     if (!forceRefresh) {
       try {
-        const rawCache = localStorage.getItem(TIMEIR_CACHE_KEY);
+        const rawCache = localStorage.getItem(PERSIAN_CALENDAR_CACHE_KEY);
         const cacheMap = rawCache ? JSON.parse(rawCache) : {};
         const entry = cacheMap[cacheKey];
         if (entry && Date.now() - entry.ts < 6 * 60 * 60 * 1000 && entry.data) {
@@ -174,27 +195,56 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
 
     setSyncLoading(true);
     try {
-      const url = getResilientApiUrl(`/api/timeir?year=${year}&month=${month}`);
-      const res = await safeFetch(url);
-      if (res.ok) {
-        const data: TimeIrMonthResponse = await res.json();
-        setTimeIrData(data);
-        try {
-          const rawCache = localStorage.getItem(TIMEIR_CACHE_KEY);
-          const cacheMap = rawCache ? JSON.parse(rawCache) : {};
-          cacheMap[cacheKey] = { ts: Date.now(), data };
-          localStorage.setItem(TIMEIR_CACHE_KEY, JSON.stringify(cacheMap));
-        } catch {}
+      const url = `https://www.persian-calendar.com/api/calendar?year=${year}&month=${month}`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`Calendar API returned ${res.status}`);
+
+      const apiData: PersianCalendarApiResponse = await res.json();
+      const eventsByDay: Record<number, CalendarDayInfo> = {};
+      for (const week of apiData.calendar || []) {
+        for (const item of week || []) {
+          if (!item.is_current_month) continue;
+          const hijri = item.hijri;
+          eventsByDay[item.day] = {
+            occasions: (item.events || []).map((event) => ({
+              title: event.title_fa,
+              isHoliday: Boolean(event.is_holiday),
+            })),
+            isHoliday: Boolean(item.is_holiday),
+            hijri: hijri ? {
+              day: hijri.day,
+              month: hijri.month,
+              year: hijri.year,
+              monthName: hijri.month_name_fa || HIJRI_MONTHS[hijri.month] || '',
+              estimate: hijri.estimate,
+            } : undefined,
+          };
+        }
       }
+
+      const data: CalendarMonthResponse = {
+        year: apiData.year,
+        month: apiData.month,
+        synced: true,
+        source: 'Persian-Calendar.com',
+        eventsByDay,
+      };
+      setTimeIrData(data);
+      try {
+        const rawCache = localStorage.getItem(PERSIAN_CALENDAR_CACHE_KEY);
+        const cacheMap = rawCache ? JSON.parse(rawCache) : {};
+        cacheMap[cacheKey] = { ts: Date.now(), data };
+        localStorage.setItem(PERSIAN_CALENDAR_CACHE_KEY, JSON.stringify(cacheMap));
+      } catch {}
     } catch {
-      // Offline fallback works gracefully via utils/jalali.ts
+      // Keep cached data and local calendar calculations available when offline.
     } finally {
       setSyncLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchTimeIrMonth(currentYear, currentMonth);
+    fetchPersianCalendarMonth(currentYear, currentMonth);
   }, [currentYear, currentMonth]);
 
   const daysCount = useMemo(
@@ -244,12 +294,12 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     const gDate = jalaliToGregorian(currentYear, currentMonth, day);
     const localOcc = getOccasionsInfo(gDate, currentMonth, day);
     const syncedDay =
-      timeIrData && timeIrData.year === currentYear && timeIrData.month === currentMonth
-        ? timeIrData.eventsByDay?.[day]
+      calendarData && calendarData.year === currentYear && calendarData.month === currentMonth
+        ? calendarData.eventsByDay?.[day]
         : undefined;
 
-    // Merge time.ir occasions + local baseline occasions without duplicates
-    const combinedOccasions: TimeIrOccasion[] = [];
+    // Merge official Persian Calendar occasions with local fallback occasions.
+    const combinedOccasions: CalendarOccasion[] = [];
     if (syncedDay?.occasions?.length) {
       for (const o of syncedDay.occasions) {
         if (!combinedOccasions.some((x) => x.title === o.title)) {
@@ -266,7 +316,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     const isHoliday = Boolean(syncedDay?.isHoliday || localOcc.isHoliday || gDate.getDay() === 5);
 
     // Hijri calculation (synced first, fallback Intl umalqura)
-    let hijri: TimeIrHijri | undefined = syncedDay?.hijri;
+    let hijri: CalendarHijriDate | undefined = syncedDay?.hijri;
     if (!hijri) {
       const h = getLunarDate(gDate);
       let hy = 1448;
@@ -323,7 +373,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
   const selectedMeta = useMemo(
     () => getDayMetadata(selectedDay),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedDay, currentYear, currentMonth, timeIrData, events, tasks]
+    [selectedDay, currentYear, currentMonth, calendarData, events, tasks]
   );
 
   const selectedJalaliInfo = useMemo(
@@ -398,9 +448,9 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     EVENT_COLORS.find((c) => c.id === colorKey) || EVENT_COLORS[0];
 
   const isSyncedLive =
-    Boolean(timeIrData?.synced) &&
-    timeIrData?.year === currentYear &&
-    timeIrData?.month === currentMonth;
+    Boolean(calendarData?.synced) &&
+    calendarData?.year === currentYear &&
+    calendarData?.month === currentMonth;
 
   const gregorianFormatted = selectedMeta.gDate.toLocaleDateString('en-US', {
     year: 'numeric',
@@ -429,7 +479,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
             : 'lg:col-span-7 p-4 md:p-5 rounded-3xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 gap-3.5'
         }`}
       >
-        {/* Month Header & time.ir Sync Pill */}
+        {/* Month Header & Persian Calendar Sync Pill */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
@@ -456,8 +506,8 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => fetchTimeIrMonth(currentYear, currentMonth, true)}
-              title="همگام‌سازی مجدد با time.ir"
+              onClick={() => fetchPersianCalendarMonth(currentYear, currentMonth, true)}
+              title="همگام‌سازی مجدد با تقویم ایرانی"
               className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                 isSyncedLive
                   ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
@@ -465,8 +515,9 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
               }`}
             >
               <RefreshCw size={10} className={syncLoading ? 'animate-spin' : ''} />
-              <span>{isSyncedLive ? 'time.ir' : 'تقویم'}</span>
+              <span>{isSyncedLive ? 'تقویم ایرانی' : 'تقویم'}</span>
             </button>
+            <a href="https://www.persian-calendar.com/" target="_blank" rel="noreferrer" title="منبع مناسبت‌ها و تاریخ قمری" className="text-[9px] text-slate-400 hover:text-indigo-500 whitespace-nowrap">منبع</a>
 
             <button
               type="button"
