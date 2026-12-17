@@ -154,7 +154,7 @@ export default function NewsWidget() {
     }
 
     try {
-      const endpoint = `${DEFAULT_CLOUDFLARE_WORKER_URL.replace(/\\/$/, '')}/api/iran-news${forceRefresh ? '?refresh=1' : ''}`;
+      const endpoint = `${DEFAULT_CLOUDFLARE_WORKER_URL.replace(/\/$/, '')}/api/iran-news${forceRefresh ? '?refresh=1' : ''}`;
       const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error(`RSS HTTP ${response.status}`);
       {
