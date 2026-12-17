@@ -1,0 +1,119 @@
+name: Build Chrome Extension
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-extension-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and validate Chrome extension
+    runs-on: ubuntu-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build application
+        run: bun run build
+
+      - name: Assemble Chrome extension package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f dist/index.html
+          rm -rf extension-package
+          mkdir -p extension-package
+          cp -R dist/. extension-package/
+          cp manifest.json extension-package/manifest.json
+
+          # The repository keeps locale files and web assets under public/,
+          # which Vite copies into dist/. The root manifest is copied separately.
+          rm -f extension-package/server.cjs extension-package/server.cjs.map
+
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const root = path.resolve('extension-package');
+          const manifestPath = path.join(root, 'manifest.json');
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+
+          if (manifest.manifest_version !== 3) {
+            throw new Error('Expected a Manifest V3 extension.');
+          }
+
+          const newTab = manifest.chrome_url_overrides?.newtab;
+          if (!newTab || !fs.existsSync(path.join(root, newTab))) {
+            throw new Error('Chrome new-tab entry is missing from the package.');
+          }
+
+          const localePath = path.join(root, '_locales', 'fa', 'messages.json');
+          if (!fs.existsSync(localePath)) {
+            throw new Error('Persian locale file _locales/fa/messages.json is missing.');
+          }
+          JSON.parse(fs.readFileSync(localePath, 'utf8'));
+
+          // Keep manifest icons only when every referenced image is packaged.
+          // Current repository PNG icons are git-ignored, so omit the optional
+          // icon declaration rather than ship a broken extension manifest.
+          if (manifest.icons) {
+            const missing = Object.values(manifest.icons).filter(
+              (file) => !fs.existsSync(path.join(root, file))
+            );
+            if (missing.length) {
+              delete manifest.icons;
+              console.log('Optional manifest icons omitted; missing:', missing.join(', '));
+            }
+          }
+
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+
+          // Check every local script and stylesheet referenced by the built page.
+          const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+          const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+            .map((match) => match[1])
+            .filter((value) => !/^(?:https?:|data:|#|\/\/)/i.test(value));
+          for (const ref of refs) {
+            const clean = decodeURIComponent(ref.split(/[?#]/)[0]).replace(/^\.\//, '');
+            if (clean && !fs.existsSync(path.join(root, clean))) {
+              throw new Error('Built page references a missing local asset: ' + ref);
+            }
+          }
+
+          console.log('Manifest V3, new-tab page, Persian locale and local assets validated.');
+          NODE
+
+          cd extension-package
+          zip -qr "$GITHUB_WORKSPACE/HamyarNet-Chrome-Extension.zip" .
+          cd "$GITHUB_WORKSPACE"
+          unzip -t HamyarNet-Chrome-Extension.zip
+
+      - name: Upload installable Chrome extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: HamyarNet-Chrome-Extension
+          path: HamyarNet-Chrome-Extension.zip
+          if-no-files-found: error
+          retention-days: 14
