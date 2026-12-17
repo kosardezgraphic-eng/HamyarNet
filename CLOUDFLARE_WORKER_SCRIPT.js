@@ -176,6 +176,117 @@ export default {
       }
     }
 
+    // 3.5 تجمیع فیدهای واقعی خبرگزاری‌های ایرانی برای بخش اخبار همیارنت
+    if (request.method === "GET" && url.pathname === "/api/iran-news") {
+      const feedSources = [
+        { key: "isna", name: "ایسنا", siteUrl: "https://www.isna.ir", feedUrl: "https://www.isna.ir/rss" },
+        { key: "mehr", name: "خبرگزاری مهر", siteUrl: "https://www.mehrnews.com", feedUrl: "https://www.mehrnews.com/rss" },
+        { key: "khabaronline", name: "خبرآنلاین", siteUrl: "https://www.khabaronline.ir", feedUrl: "https://www.khabaronline.ir/rss" },
+        { key: "tabnak", name: "تابناک", siteUrl: "https://www.tabnak.ir", feedUrl: "https://www.tabnak.ir/fa/rss/allnews" },
+        { key: "yjc", name: "باشگاه خبرنگاران جوان", siteUrl: "https://www.yjc.ir", feedUrl: "https://www.yjc.ir/fa/rss/allnews" },
+        { key: "asriran", name: "عصر ایران", siteUrl: "https://www.asriran.com", feedUrl: "https://www.asriran.com/fa/rss/allnews" },
+        { key: "tasnim", name: "خبرگزاری تسنیم", siteUrl: "https://www.tasnimnews.com", feedUrl: "https://www.tasnimnews.com/fa/rss" }
+      ];
+      const decodeXml = (value = "") => String(value)
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+        .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+        .replace(/\s+/g, " ").trim();
+      const tagValue = (xml, tag) => {
+        const re = new RegExp("<(?:[\\w.-]+:)?" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?" + tag + "\\s*>", "i");
+        return (xml.match(re) || [,""])[1] || "";
+      };
+      const categoryOf = (text) => {
+        const s = String(text || "");
+        if (/فوتبال|ورزش|لیگ|تیم ملی|والیبال|بسکتبال|المپیک/.test(s)) return "ورزشی";
+        if (/اقتصاد|بورس|ارز|دلار|طلا|بازار|بانک|تورم|قیمت/.test(s)) return "اقتصادی";
+        if (/فناوری|هوش مصنوعی|اینترنت|موبایل|علمی|دانش‌بنیان/.test(s)) return "علم و فناوری";
+        if (/حادثه|تصادف|زلزله|آتش.?سوزی|هواشناسی|استان|سیل/.test(s)) return "حوادث و استان‌ها";
+        if (/فرهنگ|هنر|سینما|کتاب|موسیقی|قرآن/.test(s)) return "فرهنگی";
+        if (/جهان|بین.?الملل|آمریکا|اروپا|اسرائیل|غزه|سازمان ملل/.test(s)) return "بین‌الملل";
+        if (/اجتماع|سلامت|آموزش|دانشگاه|مدرسه|خانواده/.test(s)) return "اجتماعی";
+        return "سیاسی";
+      };
+      const parseFeed = (xml, source) => {
+        const entries = [...String(xml).matchAll(/<(item|entry)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>/gi)];
+        return entries.slice(0, 25).map((match) => {
+          const item = match[2];
+          const title = decodeXml(tagValue(item, "title"));
+          const description = decodeXml(tagValue(item, "description") || tagValue(item, "summary") || tagValue(item, "content"));
+          let link = decodeXml(tagValue(item, "link"));
+          if (!link) {
+            const href = item.match(/<link[^>]+href=["']([^"']+)["']/i);
+            link = href ? href[1] : "";
+          }
+          if (link.startsWith("//")) link = "https:" + link;
+          const pubDate = decodeXml(tagValue(item, "pubDate") || tagValue(item, "published") || tagValue(item, "updated") || tagValue(item, "date"));
+          const enclosure = item.match(/<(?:enclosure|media:content|media:thumbnail)[^>]+(?:url|href)=["']([^"']+)["']/i);
+          const imageInHtml = (tagValue(item, "description") || tagValue(item, "content:encoded") || "").match(/<img[^>]+src=["']([^"']+)["']/i);
+          const imageUrl = enclosure?.[1] || imageInHtml?.[1] || undefined;
+          const category = decodeXml(tagValue(item, "category"));
+          if (!title || !/^https?:\/\//i.test(link)) return null;
+          return {
+            title, description: description.slice(0, 700), link,
+            pubDate: pubDate && !Number.isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString(),
+            imageUrl, source: source.name, sourceKey: source.key,
+            sourceUrl: source.siteUrl, category: category || categoryOf(title + " " + description)
+          };
+        }).filter(Boolean);
+      };
+      try {
+        const cacheKey = new Request("https://hamyarnet-worker-cache.local/api/iran-news");
+        const cache = caches.default;
+        const force = url.searchParams.get("refresh") === "1";
+        if (!force) {
+          const cached = await cache.match(cacheKey);
+          if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), ...corsHeaders } });
+        }
+        const results = await Promise.all(feedSources.map(async (source) => {
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 9000);
+            const response = await fetch(source.feedUrl, {
+              headers: { "User-Agent": "HamyarNet/1.0 RSS Reader", "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+              signal: controller.signal
+            });
+            clearTimeout(timer);
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            const xml = await response.text();
+            return { source, articles: parseFeed(xml, source), ok: true };
+          } catch (error) {
+            return { source, articles: [], ok: false };
+          }
+        }));
+        const articles = results.flatMap((result) => result.articles)
+          .sort((a, b) => Date.parse(b.pubDate) - Date.parse(a.pubDate))
+          .filter((article, index, all) => all.findIndex((other) => other.link === article.link) === index)
+          .slice(0, 100);
+        const sources = feedSources.map((source) => ({
+          key: source.key, name: source.name, siteUrl: source.siteUrl,
+          count: articles.filter((article) => article.sourceKey === source.key).length
+        }));
+        const payload = JSON.stringify({
+          articles, sources, updatedAt: new Date().toISOString(),
+          failedSources: results.filter((result) => !result.ok).map((result) => result.source.key)
+        });
+        const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=45", ...corsHeaders };
+        const output = new Response(payload, { status: 200, headers });
+        if (articles.length) await cache.put(cacheKey, output.clone());
+        return output;
+      } catch (error) {
+        return new Response(JSON.stringify({ articles: [], sources: [], updatedAt: new Date().toISOString(), error: error?.message || "RSS aggregation failed" }), {
+          status: 502, headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders }
+        });
+      }
+    }
+
     // 4. تعیین آدرس مبدأ (Target Origin)
     let target =
       request.headers.get("x-target") ||
