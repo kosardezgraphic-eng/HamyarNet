@@ -10,7 +10,6 @@ import {
   Loader2,
   MessageSquarePlus,
   Paperclip,
-  RefreshCw,
   Send,
   Sparkles,
   Trash2,
