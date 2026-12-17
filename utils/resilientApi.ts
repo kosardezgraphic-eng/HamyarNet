@@ -7,8 +7,6 @@
 
 // Global state cache to prevent redundant/failing connection checks
 let cachedIsBlocked: boolean | null = null;
-let cachedUseProxy: boolean | null = null;
-let cachedProxyFormat: 'origin-replacement' | 'path-appended' | null = null;
 let activeCheckPromise: Promise<boolean> | null = null;
 
 export const DEFAULT_CLOUDFLARE_WORKER_URL =
@@ -172,8 +170,6 @@ export const checkBackendStatus = async (): Promise<boolean> => {
  */
 export const resetBackendStatusCache = () => {
   cachedIsBlocked = null;
-  cachedUseProxy = null;
-  cachedProxyFormat = null;
   localStorage.removeItem('cafenet_backend_blocked');
   localStorage.removeItem('cafenet_use_proxy');
   localStorage.removeItem('cafenet_proxy_format');
