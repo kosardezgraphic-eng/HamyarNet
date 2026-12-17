@@ -10,10 +10,7 @@ import {
   Loader2,
   MessageSquarePlus,
   Paperclip,
-  RefreshCw,
-  RotateCcw,
   Send,
-  Server,
   Sparkles,
   Trash2,
   User,
@@ -21,11 +18,9 @@ import {
 } from 'lucide-react';
 import {
   checkWorkerHealth,
-  DEFAULT_CLOUDFLARE_WORKER_URL,
   getProxyUrl,
   getResilientApiUrl,
   getTargetBaseUrl,
-  setProxyUrl,
   type WorkerHealthResult,
 } from '../utils/resilientApi';
 import SiteFavicon from './SiteFavicon';
@@ -101,8 +96,6 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
   const [fileError, setFileError] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [showWorkerConfig, setShowWorkerConfig] = useState(false);
-  const [workerUrlInput, setWorkerUrlInput] = useState<string>(() => getProxyUrl());
   const [workerHealth, setWorkerHealth] = useState<WorkerHealthResult | null>(null);
   const [checkingWorker, setCheckingWorker] = useState(false);
 
@@ -132,48 +125,21 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
     }
   }, [activeSession?.messages.length, loading]);
 
-  const verifyWorkerConnection = async (customUrl?: string) => {
+  const verifyWorkerConnection = async () => {
     setCheckingWorker(true);
     try {
-      const targetUrl = (customUrl ?? workerUrlInput).trim() || DEFAULT_CLOUDFLARE_WORKER_URL;
-      const directResult = await checkWorkerHealth(targetUrl);
-      if (directResult.online) {
-        setWorkerHealth(directResult);
-        return directResult;
-      }
-      const serverRes = await fetch(
-        `/api/worker-status?url=${encodeURIComponent(targetUrl)}`,
-        { signal: AbortSignal.timeout(5000) }
-      ).catch(() => null);
-      if (serverRes && serverRes.ok) {
-        const serverJson = await serverRes.json().catch(() => null);
-        if (serverJson) {
-          setWorkerHealth(serverJson);
-          return serverJson as WorkerHealthResult;
-        }
-      }
-      setWorkerHealth(directResult);
-      return directResult;
+      // Worker endpoint is intentionally fixed in the internal API configuration.
+      const result = await checkWorkerHealth(getProxyUrl());
+      setWorkerHealth(result);
+      return result;
     } finally {
       setCheckingWorker(false);
     }
   };
 
   useEffect(() => {
-    verifyWorkerConnection(getProxyUrl()).catch(() => {});
+    verifyWorkerConnection().catch(() => {});
   }, []);
-
-  const handleSaveWorkerUrl = async () => {
-    const saved = setProxyUrl(workerUrlInput);
-    setWorkerUrlInput(saved);
-    await verifyWorkerConnection(saved);
-  };
-
-  const handleResetWorkerUrl = async () => {
-    const reset = setProxyUrl(DEFAULT_CLOUDFLARE_WORKER_URL);
-    setWorkerUrlInput(reset);
-    await verifyWorkerConnection(reset);
-  };
 
   const handleNewChat = () => {
     const fresh: ChatSession = {
@@ -376,7 +342,7 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
       if (!data?.text) {
         throw new Error(
           serverAuthError ||
-            'پاسخی از جمنای از طریق ورکر کلادفلر دریافت نشد. اتصال ورکر را در بخش «تنظیمات ورکر» بررسی کنید.'
+            'پاسخی از جمنای از طریق ورکر کلادفلر دریافت نشد. اتصال داخلی سرویس هوش مصنوعی را بررسی کنید.'
         );
       }
 
@@ -545,18 +511,6 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowWorkerConfig((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                showWorkerConfig
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-white'
-              }`}
-            >
-              <Server size={13} />
-              <span>تنظیمات ورکر</span>
-            </button>
             {onBackHome && (
               <button
                 type="button"
@@ -568,61 +522,6 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
             )}
           </div>
         </div>
-
-        {/* Inline Cloudflare Worker Settings & Health Check Drawer */}
-        {showWorkerConfig && (
-          <div className="px-4 md:px-6 py-3 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/90 dark:bg-slate-950/50 space-y-2 shrink-0">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <label className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 shrink-0">
-                آدرس ورکر کلادفلر:
-              </label>
-              <input
-                type="url"
-                dir="ltr"
-                value={workerUrlInput}
-                onChange={(e) => setWorkerUrlInput(e.target.value)}
-                placeholder={DEFAULT_CLOUDFLARE_WORKER_URL}
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/15 text-xs font-mono text-slate-800 dark:text-white outline-none focus:border-indigo-500"
-              />
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleSaveWorkerUrl}
-                  disabled={checkingWorker}
-                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <RefreshCw size={12} className={checkingWorker ? 'animate-spin' : ''} />
-                  <span>ذخیره و تست</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetWorkerUrl}
-                  disabled={checkingWorker}
-                  className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                  title="بازنشانی به آدرس پیش‌فرض ورکر"
-                >
-                  <RotateCcw size={12} />
-                  <span>پیش‌فرض</span>
-                </button>
-              </div>
-            </div>
-            {workerHealth && (
-              <p
-                className={`text-[11px] font-bold ${
-                  workerHealth.online
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {workerHealth.online
-                  ? `ورکر فعال است (${workerHealth.service || 'Cloudflare Worker'}${
-                      workerHealth.version ? ` v${workerHealth.version}` : ''
-                    }) — زمان پاسخ: ${workerHealth.latencyMs ?? 0} میلی‌ثانیه`
-                  : `عدم دسترسی به ورکر: ${workerHealth.error || 'خطای شبکه'}`}
-              </p>
-            )}
-          </div>
-        )}
 
         {/* Messages Area */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">

@@ -7,7 +7,6 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { DEFAULT_CLOUDFLARE_WORKER_URL } from '../utils/resilientApi';
 import { toPersianDigits } from '../utils/jalali';
 import SiteFavicon from './SiteFavicon';
 
@@ -30,17 +29,106 @@ export interface IranNewsSourceMeta {
   count: number;
 }
 
-const CACHE_KEY = 'hamyarnet_iran_news_v1';
+const CACHE_KEY = 'hamyarnet_iran_news_v2';
 
-const DEFAULT_SOURCES: IranNewsSourceMeta[] = [
-  { key: 'isna', name: 'ایسنا', siteUrl: 'https://www.isna.ir', count: 0 },
-  { key: 'mehr', name: 'خبرگزاری مهر', siteUrl: 'https://www.mehrnews.com', count: 0 },
-  { key: 'khabaronline', name: 'خبرآنلاین', siteUrl: 'https://www.khabaronline.ir', count: 0 },
-  { key: 'tabnak', name: 'تابناک', siteUrl: 'https://www.tabnak.ir', count: 0 },
-  { key: 'yjc', name: 'باشگاه خبرنگاران جوان', siteUrl: 'https://www.yjc.ir', count: 0 },
-  { key: 'asriran', name: 'عصر ایران', siteUrl: 'https://www.asriran.com', count: 0 },
-  { key: 'tasnim', name: 'خبرگزاری تسنیم', siteUrl: 'https://www.tasnimnews.com', count: 0 },
+interface FeedSource {
+  key: string;
+  name: string;
+  siteUrl: string;
+  feedUrl: string;
+}
+
+const RSS_FEEDS: FeedSource[] = [
+  { key: 'yjc', name: 'باشگاه خبرنگاران جوان', siteUrl: 'https://www.yjc.ir', feedUrl: 'https://www.yjc.ir/fa/rss/allnews' },
+  { key: 'tabnak', name: 'تابناک', siteUrl: 'https://www.tabnak.ir', feedUrl: 'https://www.tabnak.ir/fa/rss/allnews' },
+  { key: 'isna', name: 'ایسنا', siteUrl: 'https://www.isna.ir', feedUrl: 'https://www.isna.ir/rss' },
+  { key: 'mehr', name: 'خبرگزاری مهر', siteUrl: 'https://www.mehrnews.com', feedUrl: 'https://www.mehrnews.com/rss' },
+  { key: 'khabaronline', name: 'خبرآنلاین', siteUrl: 'https://www.khabaronline.ir', feedUrl: 'https://www.khabaronline.ir/rss' },
+  { key: 'tasnim', name: 'خبرگزاری تسنیم', siteUrl: 'https://www.tasnimnews.com', feedUrl: 'https://www.tasnimnews.com/fa/rss/feed/0/8/0/%D9%85%D9%87%D9%85%D8%AA%D8%B1%DB%8C%D9%86-%D8%A7%D8%AE%D8%A8%D8%A7%D8%B1-%D8%AA%D8%B3%D9%86%DB%8C%D9%85' },
+  { key: 'asriran', name: 'عصر ایران', siteUrl: 'https://www.asriran.com', feedUrl: 'https://www.asriran.com/fa/rss/allnews' },
 ];
+
+const cleanFeedText = (value: string): string => {
+  const doc = new DOMParser().parseFromString(value || '', 'text/html');
+  return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+};
+
+const firstTagText = (node: Element, names: string[]): string => {
+  for (const name of names) {
+    const found = node.getElementsByTagName(name)[0];
+    if (found?.textContent?.trim()) return found.textContent.trim();
+  }
+  return '';
+};
+
+const firstImageUrl = (node: Element, description: string): string | undefined => {
+  const candidates = [
+    node.getElementsByTagName('media:content')[0]?.getAttribute('url'),
+    node.getElementsByTagName('media:thumbnail')[0]?.getAttribute('url'),
+    node.getElementsByTagName('enclosure')[0]?.getAttribute('url'),
+    node.getElementsByTagName('image')[0]?.textContent,
+  ];
+  for (const candidate of candidates) {
+    if (candidate && /^https?:\/\//i.test(candidate.trim())) return candidate.trim();
+  }
+  const html = new DOMParser().parseFromString(description || '', 'text/html');
+  const image = html.querySelector('img');
+  const src = image?.getAttribute('src') || image?.getAttribute('data-src');
+  if (src) {
+    try { return new URL(src, node.baseURI || window.location.href).href; } catch {}
+  }
+  return undefined;
+};
+
+const inferNewsCategory = (value: string): string | undefined => {
+  const text = value.toLowerCase();
+  const rules: Array<[string, string[]]> = [
+    ['سیاسی', ['سیاسی', 'دولت', 'مجلس', 'انتخابات', 'رئیس جمهور', 'وزیر']],
+    ['اقتصادی', ['اقتصاد', 'اقتصادی', 'بازار', 'بورس', 'ارز', 'دلار', 'طلا', 'قیمت']],
+    ['اجتماعی', ['اجتماعی', 'آموزش', 'دانشگاه', 'سلامت', 'خانواده']],
+    ['علم و فناوری', ['فناوری', 'تکنولوژی', 'علم', 'هوش مصنوعی', 'اینترنت']],
+    ['حوادث و استان‌ها', ['حادثه', 'حوادث', 'تصادف', 'آتش', 'استان', 'زلزله']],
+    ['ورزشی', ['ورزش', 'فوتبال', 'والیبال', 'بسکتبال', 'پرسپولیس', 'استقلال']],
+    ['فرهنگی', ['فرهنگ', 'هنر', 'سینما', 'کتاب', 'موسیقی']],
+    ['بین‌الملل', ['جهان', 'بین الملل', 'بین‌الملل', 'آمریکا', 'اروپا', 'اسرائیل']],
+  ];
+  return rules.find(([, words]) => words.some((word) => text.includes(word)))?.[0];
+};
+
+const parseRssFeed = (xmlText: string, source: FeedSource): IranNewsArticle[] => {
+  const xml = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (xml.querySelector('parsererror')) throw new Error('ساختار RSS نامعتبر است');
+  const nodes = Array.from(xml.getElementsByTagName('item')).concat(
+    Array.from(xml.getElementsByTagName('entry'))
+  );
+  return nodes.map((node) => {
+    const title = cleanFeedText(firstTagText(node, ['title']));
+    const rawDescription = firstTagText(node, ['description', 'content:encoded', 'summary', 'content']);
+    const description = cleanFeedText(rawDescription);
+    const linkNode = node.getElementsByTagName('link')[0];
+    const rawLink = linkNode?.getAttribute('href') || linkNode?.textContent || firstTagText(node, ['guid', 'id']);
+    let link = '';
+    try { link = new URL(rawLink.trim(), source.siteUrl).href; } catch {}
+    const dateValue = firstTagText(node, ['pubDate', 'published', 'updated', 'dc:date']);
+    const parsedDate = dateValue ? new Date(dateValue) : new Date();
+    const pubDate = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+    const category = cleanFeedText(firstTagText(node, ['category'])) || inferNewsCategory(title + ' ' + description);
+    return {
+      title,
+      description: description.slice(0, 700),
+      link,
+      pubDate,
+      imageUrl: firstImageUrl(node, rawDescription),
+      source: source.name,
+      sourceKey: source.key,
+      sourceUrl: source.siteUrl,
+      category,
+    };
+  }).filter((article) => article.title && article.link);
+};
+
+
+const DEFAULT_SOURCES: IranNewsSourceMeta[] = RSS_FEEDS.map(({ key, name, siteUrl }) => ({ key, name, siteUrl, count: 0 }));
 
 const TOPICS = [
   'همه',
@@ -141,11 +229,10 @@ export default function NewsWidget() {
         const cached = localStorage.getItem(CACHE_KEY);
         if (cached) {
           const parsed = JSON.parse(cached);
-          const cachedArticles = Array.isArray(parsed) ? parsed : parsed?.articles;
-          if (Array.isArray(cachedArticles) && cachedArticles.length > 0) {
-            setArticles(cachedArticles);
-            if (Array.isArray(parsed?.sources)) setSources(parsed.sources);
-            if (parsed?.updatedAt) setUpdatedAt(parsed.updatedAt);
+          if (Array.isArray(parsed?.articles) && parsed.articles.length > 0) {
+            setArticles(parsed.articles);
+            if (Array.isArray(parsed.sources)) setSources(parsed.sources);
+            if (parsed.updatedAt) setUpdatedAt(parsed.updatedAt);
             setLoading(false);
           }
         }
@@ -153,31 +240,48 @@ export default function NewsWidget() {
     }
 
     try {
-      const endpoint = `${DEFAULT_CLOUDFLARE_WORKER_URL.replace(/\/$/, '')}/api/iran-news${forceRefresh ? '?refresh=1' : ''}`;
-      const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error(`RSS HTTP ${response.status}`);
-      {
-        const data = await response.json();
-        const nextArticles: IranNewsArticle[] = Array.isArray(data)
-          ? data
-          : Array.isArray(data?.articles)
-          ? data.articles
-          : [];
+      // Chrome extension host_permissions allow direct cross-origin RSS requests.
+      // No request from this widget is routed through the AI Cloudflare Worker.
+      const results = await Promise.allSettled(RSS_FEEDS.map(async (source) => {
+        const response = await fetch(source.feedUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8' },
+          cache: forceRefresh ? 'no-store' : 'default',
+          credentials: 'omit',
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const xmlText = await response.text();
+        return { source, articles: parseRssFeed(xmlText, source) };
+      }));
 
-        if (nextArticles.length > 0) {
-          setFeedError('');
-          setArticles(nextArticles);
-          if (Array.isArray(data?.sources)) setSources(data.sources);
-          if (data?.updatedAt) setUpdatedAt(data.updatedAt);
-          try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-          } catch {}
-        } else {
-          setFeedError('در حال حاضر از فیدهای خبری پاسخی دریافت نشد. اتصال ورکر و دسترسی به RSS خبرگزاری‌ها را بررسی کنید.');
-        }
+      const successful = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      const failedCount = results.length - successful.length;
+      const nextArticles = successful.flatMap((result) => result.articles)
+        .sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
+      const uniqueArticles = Array.from(new Map(
+        nextArticles.map((article) => [article.link, article])
+      ).values()).slice(0, 120);
+      const nextSources = RSS_FEEDS.map((source) => ({
+        key: source.key,
+        name: source.name,
+        siteUrl: source.siteUrl,
+        count: uniqueArticles.filter((article) => article.sourceKey === source.key).length,
+      }));
+
+      if (uniqueArticles.length > 0) {
+        const updated = new Date().toISOString();
+        const payload = { articles: uniqueArticles, sources: nextSources, updatedAt: updated };
+        setFeedError(failedCount ? `فید ${failedCount} خبرگزاری دریافت نشد؛ سایر منابع فعال هستند.` : '');
+        setArticles(uniqueArticles);
+        setSources(nextSources);
+        setUpdatedAt(updated);
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(payload)); } catch {}
+      } else {
+        throw new Error('هیچ‌یک از فیدهای RSS در دسترس نبودند');
       }
-    } catch (error) {
-      setFeedError('دریافت فیدهای خبری ناموفق بود. اتصال اینترنت یا انتشار نسخه جدید Cloudflare Worker را بررسی کنید.');
+    } catch {
+      setFeedError('دریافت مستقیم فیدهای RSS ناموفق بود. اتصال اینترنت و دسترسی افزونه به سایت‌های خبری را بررسی کنید.');
     }
 
     setLoading(false);
