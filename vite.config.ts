@@ -9,6 +9,11 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        // server.ts appends every HTTP request to this file; watching it
+        // triggers a full-page reload after each request and can loop forever.
+        watch: {
+          ignored: ['**/server.log', '**/dist/**', '**/extension-package/**'],
+        },
       },
       plugins: [react()],
       define: {
