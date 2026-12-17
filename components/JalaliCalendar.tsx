@@ -19,7 +19,6 @@ import {
   toJalali,
   toPersianDigits,
 } from '../utils/jalali';
-import { getResilientApiUrl, safeFetch } from '../utils/resilientApi';
 import type { Task, UserEvent } from '../types';
 
 interface CalendarOccasion {
@@ -155,7 +154,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
   const [currentMonth, setCurrentMonth] = useState<number>(todayJalali.jm);
   const [selectedDay, setSelectedDay] = useState<number>(todayJalali.jd);
 
-  const [timeIrData, setTimeIrData] = useState<TimeIrMonthResponse | null>(null);
+  const [calendarData, setTimeIrData] = useState<CalendarMonthResponse | null>(null);
   const [syncLoading, setSyncLoading] = useState(false);
 
   const [events, setEvents] = useState<UserEvent[]>(readEventsStorage);
@@ -295,12 +294,12 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     const gDate = jalaliToGregorian(currentYear, currentMonth, day);
     const localOcc = getOccasionsInfo(gDate, currentMonth, day);
     const syncedDay =
-      timeIrData && timeIrData.year === currentYear && timeIrData.month === currentMonth
-        ? timeIrData.eventsByDay?.[day]
+      calendarData && calendarData.year === currentYear && calendarData.month === currentMonth
+        ? calendarData.eventsByDay?.[day]
         : undefined;
 
     // Merge official Persian Calendar occasions with local fallback occasions.
-    const combinedOccasions: TimeIrOccasion[] = [];
+    const combinedOccasions: CalendarOccasion[] = [];
     if (syncedDay?.occasions?.length) {
       for (const o of syncedDay.occasions) {
         if (!combinedOccasions.some((x) => x.title === o.title)) {
@@ -317,7 +316,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     const isHoliday = Boolean(syncedDay?.isHoliday || localOcc.isHoliday || gDate.getDay() === 5);
 
     // Hijri calculation (synced first, fallback Intl umalqura)
-    let hijri: TimeIrHijri | undefined = syncedDay?.hijri;
+    let hijri: CalendarHijriDate | undefined = syncedDay?.hijri;
     if (!hijri) {
       const h = getLunarDate(gDate);
       let hy = 1448;
@@ -374,7 +373,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
   const selectedMeta = useMemo(
     () => getDayMetadata(selectedDay),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedDay, currentYear, currentMonth, timeIrData, events, tasks]
+    [selectedDay, currentYear, currentMonth, calendarData, events, tasks]
   );
 
   const selectedJalaliInfo = useMemo(
@@ -449,9 +448,9 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     EVENT_COLORS.find((c) => c.id === colorKey) || EVENT_COLORS[0];
 
   const isSyncedLive =
-    Boolean(timeIrData?.synced) &&
-    timeIrData?.year === currentYear &&
-    timeIrData?.month === currentMonth;
+    Boolean(calendarData?.synced) &&
+    calendarData?.year === currentYear &&
+    calendarData?.month === currentMonth;
 
   const gregorianFormatted = selectedMeta.gDate.toLocaleDateString('en-US', {
     year: 'numeric',
