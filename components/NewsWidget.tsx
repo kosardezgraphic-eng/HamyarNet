@@ -135,7 +135,6 @@ export default function NewsWidget() {
 
   const loadIranNews = async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true);
-    else setLoading(true);
 
     if (!forceRefresh) {
       try {
