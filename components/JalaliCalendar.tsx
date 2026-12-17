@@ -188,7 +188,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
         const cacheMap = rawCache ? JSON.parse(rawCache) : {};
         const entry = cacheMap[cacheKey];
         if (entry && Date.now() - entry.ts < 6 * 60 * 60 * 1000 && entry.data) {
-          setTimeIrData(entry.data);
+          setCalendarData(entry.data);
         }
       } catch {}
     }
@@ -229,7 +229,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
         source: 'Persian-Calendar.com',
         eventsByDay,
       };
-      setTimeIrData(data);
+      setCalendarData(data);
       try {
         const rawCache = localStorage.getItem(PERSIAN_CALENDAR_CACHE_KEY);
         const cacheMap = rawCache ? JSON.parse(rawCache) : {};
@@ -727,7 +727,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
 
         {/* Day Details Scrollable Area */}
         <div className={`space-y-2 overflow-y-auto custom-scrollbar ${compact ? 'max-h-[92px]' : 'flex-1'}`}>
-          {/* Synced time.ir Occasions */}
+          {/* Synced Persian Calendar occasions */}
           {selectedMeta.occasions.length > 0 && (
             <div className="space-y-1">
               {selectedMeta.occasions.map((occ, idx) => (
