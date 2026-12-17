@@ -154,7 +154,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
   const [currentMonth, setCurrentMonth] = useState<number>(todayJalali.jm);
   const [selectedDay, setSelectedDay] = useState<number>(todayJalali.jd);
 
-  const [calendarData, setTimeIrData] = useState<CalendarMonthResponse | null>(null);
+  const [calendarData, setCalendarData] = useState<CalendarMonthResponse | null>(null);
   const [syncLoading, setSyncLoading] = useState(false);
 
   const [events, setEvents] = useState<UserEvent[]>(readEventsStorage);
@@ -479,7 +479,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
             : 'lg:col-span-7 p-4 md:p-5 rounded-3xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 gap-3.5'
         }`}
       >
-        {/* Month Header & time.ir Sync Pill */}
+        {/* Month Header & Persian Calendar Sync Pill */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
