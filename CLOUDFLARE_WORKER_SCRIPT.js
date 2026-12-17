@@ -1,65 +1,189 @@
 /**
  * ============================================================================
- * Universal Cloudflare Worker Proxy for NetCafé Pro Dashboard
+ * Universal Cloudflare Worker Proxy & Standalone AI Bridge for HamyarNet
  * Domain: https://gemini-iran-proxy.kosardezgraphic.workers.dev/
  * ============================================================================
- * 
- * این اسکریپت پیشرفته پروکسی کلادفلر (Cloudflare Worker) امکان دور زدن تحریم‌ها
- * و محدودیت‌های اینترنتی را برای هوش مصنوعی Gemini، گوگل درایو و Backend برنامه فراهم می‌کند.
- * 
- * نحوه استفاده در Cloudflare Dashboard:
- * 1. وارد پنل Cloudflare شده و به قسمت Workers & Pages بروید.
- * 2. روی ورکر خود (gemini-iran-proxy) کلیک کرده و گزینه "Edit Code" را بزنید.
- * 3. تمام کد قبلی را پاک کرده و کد زیر را جایگزین و "Save and Deploy" کنید.
+ *
+ * این اسکریپت کلادفلر ورکر امکان عبور از محدودیت‌ها را برای جمنای (Gemini)،
+ * گوگل درایو و بک‌اند برنامه فراهم می‌کند و در صورت تنظیم متغیر GEMINI_API_KEY
+ * در بخش Secrets کلادفلر، به‌صورت مستقل نیز پاسخگوی چت هوش مصنوعی است.
  */
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const corsHeaders = {
+      "Access-Control-Allow-Origin": request.headers.get("Origin") || "*",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
+      "Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers") || "*",
+      "Access-Control-Allow-Credentials": "true",
+    };
 
     // 1. مدیریت درخواست‌های پیش‌پرواز CORS (OPTIONS)
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
         headers: {
-          "Access-Control-Allow-Origin": request.headers.get("Origin") || "*",
-          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
-          "Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers") || "*",
-          "Access-Control-Allow-Credentials": "true",
+          ...corsHeaders,
           "Access-Control-Max-Age": "86400",
         },
       });
     }
 
-    // 2. صفحه وضعیت برای بررسی زنده در مرورگر (وقتی مستقیم دامنه ورکر باز می‌شود)
+    // 2. صفحه وضعیت برای بررسی زنده در مرورگر
     if (url.pathname === "/" || url.pathname === "") {
       return new Response(
-        JSON.stringify({
-          status: "online",
-          service: "NetCafé Pro Universal Proxy Worker",
-          version: "2.5.0",
-          timestamp: new Date().toISOString(),
-          message: "پروکسی کلادفلر با موفقیت فعال است و تمام درخواست‌های جمنای، گوگل درایو و بک‌اند را پاسخ می‌دهد.",
-          supportedModes: ["Header-Based (x-target)", "Path-Appended (/https://target/path)", "Auto-Routing"]
-        }, null, 2),
+        JSON.stringify(
+          {
+            status: "online",
+            service: "HamyarNet Cloudflare AI Worker",
+            version: "2.6.0",
+            timestamp: new Date().toISOString(),
+            directAiEnabled: Boolean(env && env.GEMINI_API_KEY),
+            message:
+              "ورکر کلادفلر فعال است و درخواست‌های هوش مصنوعی جمنای و بک‌اند را مسیریابی می‌کند.",
+            supportedModes: [
+              "Header-Based (x-target)",
+              "Path-Appended (/https://target/path)",
+              "Auto-Routing (/v1beta/* -> generativelanguage.googleapis.com)",
+              "Standalone Worker AI (/cf-ai)",
+            ],
+          },
+          null,
+          2
+        ),
         {
           status: 200,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Access-Control-Allow-Origin": "*",
+            ...corsHeaders,
           },
         }
       );
     }
 
-    // 3. تعیین آدرس مبدأ (Target Origin)
-    let target = request.headers.get("x-target") || 
-                 request.headers.get("Target-URL") || 
-                 request.headers.get("x-upstream");
+    // 3. اجرای مستقیم هوش مصنوعی روی ورکر در صورت تنظیم GEMINI_API_KEY در محیط Cloudflare
+    if (
+      request.method === "POST" &&
+      (url.pathname === "/cf-ai" ||
+        (url.pathname === "/api/chat" &&
+          !request.headers.get("x-target") &&
+          env &&
+          env.GEMINI_API_KEY))
+    ) {
+      try {
+        if (!env || !env.GEMINI_API_KEY) {
+          return new Response(
+            JSON.stringify({
+              error: "متغیر GEMINI_API_KEY در تنظیمات ورکر کلادفلر تعریف نشده است.",
+            }),
+            {
+              status: 500,
+              headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+            }
+          );
+        }
+
+        const body = await request.json();
+        const contents = [];
+        if (Array.isArray(body.history)) {
+          for (const h of body.history.slice(-14)) {
+            if (h && h.text) {
+              contents.push({
+                role: h.role === "user" ? "user" : "model",
+                parts: [{ text: String(h.text) }],
+              });
+            }
+          }
+        }
+
+        const userParts = [];
+        if (body.file && typeof body.file === "string") {
+          const commaIdx = body.file.indexOf(",");
+          const base64Data = commaIdx !== -1 ? body.file.substring(commaIdx + 1) : body.file;
+          const mimeType = body.fileType || "image/png";
+          userParts.push({
+            inlineData: {
+              mimeType,
+              data: base64Data,
+            },
+          });
+        }
+        if (body.message) {
+          userParts.push({ text: String(body.message) });
+        } else if (userParts.length === 0) {
+          userParts.push({ text: "سلام" });
+        }
+        contents.push({ role: "user", parts: userParts });
+
+        const geminiResp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+            env.GEMINI_API_KEY.trim()
+          )}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [
+                  {
+                    text: "شما دستیار هوشمند فارسی «همیارنت» مبتنی بر جمنای هستید. به زبان فارسی روان، دقیق و کاربردی پاسخ دهید.",
+                  },
+                ],
+              },
+              contents,
+            }),
+          }
+        );
+
+        const geminiJson = await geminiResp.json();
+        if (!geminiResp.ok) {
+          return new Response(
+            JSON.stringify({
+              error: geminiJson?.error?.message || "خطا از سمت سرویس جمنای",
+            }),
+            {
+              status: geminiResp.status,
+              headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+            }
+          );
+        }
+
+        const text =
+          geminiJson?.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text || "")
+            .join("")
+            .trim() || "";
+
+        return new Response(
+          JSON.stringify({
+            text,
+            via: "cloudflare-worker-standalone",
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+          }
+        );
+      } catch (cfErr) {
+        return new Response(
+          JSON.stringify({ error: cfErr?.message || "Cloudflare AI error" }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+          }
+        );
+      }
+    }
+
+    // 4. تعیین آدرس مبدأ (Target Origin)
+    let target =
+      request.headers.get("x-target") ||
+      request.headers.get("Target-URL") ||
+      request.headers.get("x-upstream");
 
     let targetPath = url.pathname;
 
-    // اگر آدرس مقصد به صورت Path-Appended درون URL پاس داده شده باشد (مانند /https://ais-pre.../api/health)
     if (!target && (targetPath.startsWith("/http://") || targetPath.startsWith("/https://"))) {
       const match = targetPath.match(/^\/(https?:\/\/[^\/]+)(.*)$/);
       if (match) {
@@ -67,7 +191,6 @@ export default {
         targetPath = match[2] || "/";
       }
     } else if (!target && targetPath.match(/^\/[a-zA-Z0-9.-]+\.run\.app/)) {
-      // اگر بدون http پاس داده شده باشد (مانند /ais-pre-lbkzv...run.app/api/health)
       const match = targetPath.match(/^\/([a-zA-Z0-9.-]+\.run\.app)(.*)$/);
       if (match) {
         target = `https://${match[1]}`;
@@ -75,14 +198,23 @@ export default {
       }
     }
 
-    // آدرس پیش‌فرض بک‌اند Cloud Run برنامه NetCafé Pro
-    const defaultBackend = "https://ais-pre-lbkzv33gme7gqllfajei7a-26096892793.us-east1.run.app";
+    const defaultBackend =
+      "https://ais-pre-lbkzv33gme7gqllfajei7a-26096892793.us-east1.run.app";
 
-    // مسیردهی هوشمند بر اساس پث در صورت مشخص نبودن Target
     if (!target) {
-      if (targetPath.includes("/v1beta/") || targetPath.includes("/v1/") || targetPath.includes("models/")) {
+      if (
+        targetPath.includes("/v1beta/") ||
+        targetPath.includes("/v1/") ||
+        targetPath.includes("models/") ||
+        targetPath.includes("interactions")
+      ) {
         target = "https://generativelanguage.googleapis.com";
-      } else if (targetPath.includes("/drive/") || targetPath.includes("/upload/drive") || targetPath.includes("/files") || targetPath.includes("googleapis.com")) {
+      } else if (
+        targetPath.includes("/drive/") ||
+        targetPath.includes("/upload/drive") ||
+        targetPath.includes("/files") ||
+        targetPath.includes("googleapis.com")
+      ) {
         target = "https://www.googleapis.com";
       } else if (targetPath.includes("/oauth2/") || targetPath.includes("/token")) {
         target = "https://oauth2.googleapis.com";
@@ -91,10 +223,7 @@ export default {
       }
     }
 
-    // پاکسازی انتهای آدرس target
     target = target.replace(/\/$/, "");
-
-    // 4. ساخت URL نهایی جهت ارسال درخواست
     const targetUrl = new URL(target + targetPath + url.search);
 
     // 5. پاکسازی و تنظیم هدرها
@@ -116,15 +245,14 @@ export default {
       });
 
       const response = await fetch(targetRequest);
-
-      // 7. تنظیم هدرهای پاسخ با CORS باز جهت جلوگیری از بلاک شدن در مرورگر
       const responseHeaders = new Headers(response.headers);
       responseHeaders.set("Access-Control-Allow-Origin", request.headers.get("Origin") || "*");
-      responseHeaders.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, PATCH, OPTIONS");
+      responseHeaders.set(
+        "Access-Control-Allow-Methods",
+        "GET, POST, PUT, DELETE, PATCH, OPTIONS"
+      );
       responseHeaders.set("Access-Control-Allow-Headers", "*");
       responseHeaders.set("Access-Control-Allow-Credentials", "true");
-
-      // حذف هدرهای امنیتی سخت‌گیرانه که مانع نمایش در آی‌فریم یا افزونه می‌شوند
       responseHeaders.delete("content-security-policy");
       responseHeaders.delete("x-frame-options");
 
@@ -133,22 +261,21 @@ export default {
         statusText: response.statusText,
         headers: responseHeaders,
       });
-
     } catch (err) {
       return new Response(
-        JSON.stringify({ 
-          error: "Cafenet Cloudflare Proxy Connection Error", 
+        JSON.stringify({
+          error: "HamyarNet Cloudflare Proxy Connection Error",
           message: err.message,
-          destination: targetUrl.toString() 
-        }), 
+          destination: targetUrl.toString(),
+        }),
         {
           status: 502,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Access-Control-Allow-Origin": "*",
-          }
+            ...corsHeaders,
+          },
         }
       );
     }
-  }
+  },
 };

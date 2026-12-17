@@ -610,252 +610,568 @@ async function startServer() {
     return res.json(getFluctuatedMarketData());
   });
 
-  // Proxy news RSS aggregator with keyword filtering and failover fallback articles for CafeNet
-  app.get(["/api/news", "/api/bulletins", "/api/announcements"], async (req, res) => {
-    const keywords = [
-      "یارانه",
-      "کالابرگ",
-      "سهام عدالت",
-      "استخدام",
-      "آزمون",
-      "وام",
-      "ثبت نام",
-      "ثبتنام",
-      "تامین اجتماعی",
-      "مالیات",
-      "گذرنامه",
-      "کارت ملی",
-      "بازنشستگان",
-      "وام ازدواج",
-      "وام فرزندآوری",
-      "نهضت ملی مسکن",
-      "خبر",
-      "اصناف",
-      "یارانه‌ها",
-      "کارت سوخت"
+  // Iran News RSS aggregator powered by plenaryapp/awesome-rss-feeds (Iran section)
+  let iranNewsCache: { timestamp: number; payload: any } | null = null;
+
+  app.get(["/api/news", "/api/iran-news", "/api/bulletins", "/api/announcements"], async (req, res) => {
+    const forceRefresh = req.query.refresh === "1";
+
+    const IRAN_FEEDS = [
+      {
+        key: "yjc",
+        name: "باشگاه خبرنگاران جوان",
+        siteUrl: "https://www.yjc.ir",
+        rssUrl: "https://www.yjc.ir/fa/rss/allnews",
+      },
+      {
+        key: "tabnak",
+        name: "تابناک",
+        siteUrl: "https://www.tabnak.ir",
+        rssUrl: "https://www.tabnak.ir/fa/rss/allnews",
+      },
+      {
+        key: "isna",
+        name: "ایسنا",
+        siteUrl: "https://www.isna.ir",
+        rssUrl: "https://www.isna.ir/rss",
+      },
+      {
+        key: "mehr",
+        name: "خبرگزاری مهر",
+        siteUrl: "https://www.mehrnews.com",
+        rssUrl: "https://www.mehrnews.com/rss",
+      },
+      {
+        key: "khabaronline",
+        name: "خبرآنلاین",
+        siteUrl: "https://www.khabaronline.ir",
+        rssUrl: "https://www.khabaronline.ir/rss",
+      },
+      {
+        key: "tasnim",
+        name: "خبرگزاری تسنیم",
+        siteUrl: "https://www.tasnimnews.com",
+        rssUrl: "https://www.tasnimnews.com/fa/rss/feed/0/8/0/%D9%85%D9%87%D9%85%D8%AA%D8%B1%DB%8C%D9%86-%D8%A7%D8%AE%D8%A8%D8%A7%D8%B1-%D8%AA%D8%B3%D9%86%DB%8C%D9%85",
+      },
+      {
+        key: "asriran",
+        name: "عصر ایران",
+        siteUrl: "https://www.asriran.com",
+        rssUrl: "https://www.asriran.com/fa/rss/allnews",
+      },
     ];
 
-    // Build resilient fallback items with modern, dynamic, and realistic dates
     const generateFallbacks = () => {
-      const today = new Date();
-      const getPastDate = (daysAgo: number) => {
-        const d = new Date(today);
-        d.setDate(today.getDate() - daysAgo);
-        return d.toISOString();
+      const now = Date.now();
+      return {
+        updatedAt: new Date(now).toISOString(),
+        sources: IRAN_FEEDS.map((f) => ({
+          key: f.key,
+          name: f.name,
+          siteUrl: f.siteUrl,
+          count: 0,
+        })),
+        articles: [
+          {
+            title: "مرور مهم‌ترین خبرهای روز ایران و جهان از خبرگزاری‌های رسمی",
+            description: "در حال حاضر دسترسی موقت به فیدهای خبری برقرار نشد؛ لطفاً اتصال اینترنت را بررسی کرده و دکمه بروزرسانی را بزنید.",
+            link: "https://www.isna.ir/",
+            pubDate: new Date(now).toISOString(),
+            imageUrl: "",
+            source: "ایسنا",
+            sourceKey: "isna",
+            sourceUrl: "https://www.isna.ir",
+            category: "اجتماعی",
+          },
+        ],
       };
-
-      return [
-        {
-          title: "آغاز ثبت نام مرحله جدید طرح ملی مسکن (مسکن حمایتی و نهضت ملی مسکن)",
-          description: "جزئیات آغاز مرحله جدید ثبت‌نام نهضت ملی مسکن و شرایط متقاضیان مجرد و سرپرست خانوار اعلام شد. داوطلبان می‌توانند با مراجعه به سایت مسکن ثبت نام نمایند.",
-          link: "https://www.tasnimnews.com/",
-          pubDate: getPastDate(0)
-        },
-        {
-          title: "جدول جدید زمان‌بندی واریز یارانه معیشتی و نحوه فعال‌سازی اعتبار کالابرگ الکترونیکی",
-          description: "سازمان هدفمندسازی یارانه‌ها جدول زمان‌بندی واریز دهک‌های مختلف درآمدی و شرایط استفاده از یارانه نقدی تشویقی را با افزایش ۱۲۰ هزار تومانی کالابرگ اعلام کرد.",
-          link: "https://www.isna.ir/",
-          pubDate: getPastDate(1)
-        },
-        {
-          title: "آغاز ثبت‌نام وام قرض‌الحسنه ازدواج و فرزندآوری با تسهیل ضامن و بازپرداخت ۷ تا ۱۰ ساله",
-          description: "بانک مرکزی دستورالعمل جدید اعطای تسهیلات ازدواج و فرزندآوری را منتشر کرد. متقاضیان می‌توانند در سامانه رسمی ثبت نام و بانک عامل خود را تعیین کنند.",
-          link: "https://www.tasnimnews.com/",
-          pubDate: getPastDate(2)
-        },
-        {
-          title: "تمدید مهلت ارائه اظهارنامه مالیاتی مشاغل و اصناف (تبصره ماده ۱۰۰ قانون مالیات‌های مستقیم)",
-          description: "سازمان امور مالیاتی کشور از تمدید مهلت ثبت نام و ارسال فرم‌های الکترونیکی تبصره ماده ۱۰۰ صاحبان مشاغل و اصناف تا پایان ماه جاری خبر داد.",
-          link: "https://www.isna.ir/",
-          pubDate: getPastDate(3)
-        },
-        {
-          title: "شرایط جدید صدور و تمدید گذرنامه زیارتی و ثبت‌نام در سامانه سماح با تخفیف ویژه",
-          description: "رئیس پلیس مهاجرت و گذرنامه فراجا جزئیات درخواست اینترنتی گذرنامه زیارتی و کاهش هزینه‌های اداری را جهت ثبت نام متقاضیان اعلام کرد.",
-          link: "https://fa.alalam.ir/",
-          pubDate: getPastDate(3)
-        },
-        {
-          title: "آزمون استخدامی دستگاه‌های اجرایی کشور: تمدید ثبت نام و جزئیات رشته‌های مورد نیاز",
-          description: "دفترچه راهنمای ثبت نام آزمون مشترک فراگیر دستگاه‌های اجرایی کشور اصلاح شد. مهلت ثبت‌نام برای تمامی متقاضیان تا هفته آینده تمدید شد.",
-          link: "https://www.isna.ir/",
-          pubDate: getPastDate(4)
-        },
-        {
-          title: "اخبار بیمه بازنشستگان تامین اجتماعی: ارتقای سطح خدمات درمانی و واریز وام‌های ضروری",
-          description: "تسهیلات جدید کانون عالی بازنشستگان تامین اجتماعی برای ثبت نام وام‌های ضروری هشت میلیون تومانی و پوشش بیمه تکمیلی درمان ابلاغ شد.",
-          link: "https://www.tasnimnews.com/",
-          pubDate: getPastDate(5)
-        },
-        {
-          title: "آغاز مرحله جدید توزیع و آزادسازی سهام عدالت متوفیان در سامانه میراث بدون نیاز به کارمزد",
-          description: "وراث گرامی متوفیان سهام عدالت می‌توانند جهت تقسیم مالکیت دارایی به دفاتر منتخب یا سامانه‌های بانکی مشخص ثبت نام کنند.",
-          link: "https://fa.alalam.ir/",
-          pubDate: getPastDate(6)
-        }
-      ];
     };
 
-    const decodeGoogleNewsUrl = (googleUrl: string): string => {
-      try {
-        const urlObj = new URL(googleUrl);
-        const segments = urlObj.pathname.split("/");
-        const base64Code = segments[segments.length - 1];
-        if (!base64Code) return googleUrl;
+    if (!forceRefresh && iranNewsCache && Date.now() - iranNewsCache.timestamp < 3 * 60 * 1000) {
+      return res.json(iranNewsCache.payload);
+    }
 
-        // Clean query garbage or extra parameters
-        const base64Clean = base64Code.split(/[?#_&]/)[0].trim();
-        
-        // Match base64 prefixes: aHR0cHM6Ly8 is https://, aHR0cDovL is http://
-        const httpsIndex = base64Clean.indexOf("aHR0cHM6Ly8");
-        const httpIndex = base64Clean.indexOf("aHR0cDovL");
-        const start = httpsIndex !== -1 ? httpsIndex : (httpIndex !== -1 ? httpIndex : -1);
+    const decodeHtmlEntities = (str: string): string => {
+      if (!str) return "";
+      const named: Record<string, string> = {
+        "&amp;": "&",
+        "&lt;": "<",
+        "&gt;": ">",
+        "&quot;": '"',
+        "&#39;": "'",
+        "&apos;": "'",
+        "&nbsp;": " ",
+        "&laquo;": "«",
+        "&raquo;": "»",
+        "&zwnj;": "\u200c",
+        "&ndash;": "–",
+        "&mdash;": "—",
+      };
+      return str
+        .replace(/&(?:amp|lt|gt|quot|apos|nbsp|laquo|raquo|zwnj|ndash|mdash|#39);/g, (m) => named[m] || m)
+        .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+        .replace(/\s+/g, " ")
+        .trim();
+    };
 
-        if (start !== -1) {
-          const possibleBase64 = base64Clean.substring(start).replace(/[^A-Za-z0-9+/=]/g, "");
-          const decoded = Buffer.from(possibleBase64, "base64").toString("utf8");
-          const urlMatch = decoded.match(/(https?:\/\/[^\s\u0000-\u001F"<>\\^`{|}]+)/);
-          if (urlMatch) {
-            return urlMatch[1];
-          }
-          return decoded;
-        }
-      } catch (err) {
-        // Safe fall-back to original link if decoding fails
+    const extractTagContent = (xmlStr: string, tag: string): string => {
+      const regex = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i");
+      const match = xmlStr.match(regex);
+      if (match) {
+        let content = match[1];
+        content = content.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1");
+        content = content.replace(/<[^>]+>/g, " ");
+        return decodeHtmlEntities(content);
       }
-      return googleUrl;
+      return "";
+    };
+
+    const resolveImageUrl = (rawUrl: string, articleLink: string): string => {
+      const cleaned = (rawUrl || "").trim().replace(/&amp;/g, "&");
+      if (!cleaned || cleaned.startsWith("data:") || cleaned.endsWith(".svg")) return "";
+      if (/^https?:\/\//i.test(cleaned)) return cleaned;
+      if (cleaned.startsWith("//")) return "https:" + cleaned;
+      try {
+        if (articleLink && /^https?:\/\//i.test(articleLink)) {
+          return new URL(cleaned, new URL(articleLink).origin).href;
+        }
+      } catch {}
+      return "";
+    };
+
+    const extractImageFromItemXml = (itemXml: string, articleLink: string): string => {
+      const patterns = [
+        /<enclosure[^>]+url=["']([^"']+)["']/i,
+        /<media:content[^>]+url=["']([^"']+)["']/i,
+        /<media:thumbnail[^>]+url=["']([^"']+)["']/i,
+        /<img[^>]+src=["']([^"']+)["']/i,
+      ];
+      for (const p of patterns) {
+        const m = itemXml.match(p);
+        if (m?.[1]) {
+          const resolved = resolveImageUrl(m[1], articleLink);
+          if (resolved) return resolved;
+        }
+      }
+      return "";
+    };
+
+    const classifyTopic = (rawCategory: string, title: string, desc: string): string => {
+      const text = `${rawCategory} ${title} ${desc}`;
+      if (/فناوری|هوش مصنوعی|علمی|دانشگاه|پزشکی|سلامت|اینترنت|موبایل|نرم‌افزار|فضا|تکنولوژی/.test(text)) {
+        return "علم و فناوری";
+      }
+      if (/اقتصاد|بازار|بورس|طلا|دلار|ارز|تورم|یارانه|بانک|خودرو|مسکن|نفت|تجارت|صنعت/.test(text)) {
+        return "اقتصادی";
+      }
+      if (/ورزش|فوتبال|استقلال|پرسپولیس|تیم ملی|المپیک|کشتی|والیبال|لیگ/.test(text)) {
+        return "ورزشی";
+      }
+      if (/بین‌الملل|جهان|ترامپ|اروپا|آمریکا|سازمان ملل|خاورمیانه|دیپلماسی|سفیر/.test(text)) {
+        return "بین‌الملل";
+      }
+      if (/فرهنگ|هنر|سینما|کتاب|موسیقی|تئاتر|جشنواره|میراث/.test(text)) {
+        return "فرهنگی";
+      }
+      if (/استان|حوادث|تهران|برف|باران|زلزله|آتش|پلیس|تصادف|هواشناسی|شهرداری/.test(text)) {
+        return "حوادث و استان‌ها";
+      }
+      if (/سیاس|مجلس|دولت|رئیس‌جمهور|وزیر|انتخابات|قوه قضاییه|رهبری/.test(text)) {
+        return "سیاسی";
+      }
+      return "اجتماعی";
     };
 
     try {
-      const feeds = [
-        "https://www.khabaronline.ir/rss/tp/2",
-        "https://www.iribnews.ir/fa/rss/6",
-        "https://www.isna.ir/rss/tp/34",
-        "https://www.isna.ir/rss/tp/59",
-        "https://www.fardayeeghtesad.com/rss/tp/1",
-        "https://www.fardayeeghtesad.com/rss/tp/71",
-        "https://www.fardayeeghtesad.com/rss/tp/2",
-        "https://www.fardayeeghtesad.com/rss/tp/3",
-        "https://www.fardayeeghtesad.com/rss/tp/15",
-        "https://www.fardayeeghtesad.com/rss/tp/16",
-        "https://www.fardayeeghtesad.com/rss/tp/20",
-        "https://www.fardayeeghtesad.com/rss/tp/110",
-        "https://www.fardayeeghtesad.com/rss/tp/19",
-        "https://www.fardayeeghtesad.com/rss/tp/56",
-        "https://www.fardayeeghtesad.com/rss/tp/57",
-        "https://www.fardayeeghtesad.com/rss/tp/61",
-        "https://www.fardayeeghtesad.com/rss/tp/64"
-      ];
+      const perSourceItems: Record<string, any[]> = {};
+      for (const f of IRAN_FEEDS) perSourceItems[f.key] = [];
 
-      const extractTagContent = (xmlStr: string, tag: string): string => {
-        const regex = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i");
-        const match = xmlStr.match(regex);
-        if (match) {
-          let content = match[1];
-          content = content.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1");
-          content = content.replace(/<[^>]+>/g, "");
-          return content.trim();
+      await Promise.all(
+        IRAN_FEEDS.map(async (feed) => {
+          try {
+            const response = await fetch(feed.rssUrl, {
+              headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept": "application/rss+xml, application/xml, text/xml, */*",
+              },
+              signal: AbortSignal.timeout(5500),
+            });
+
+            if (!response.ok) return;
+            const xmlText = await response.text();
+            const items = xmlText.match(/<item[^>]*>([\s\S]*?)<\/item>/gi) || [];
+
+            for (const itemXml of items.slice(0, 14)) {
+              const title = extractTagContent(itemXml, "title");
+              const description = extractTagContent(itemXml, "description");
+              const link = extractTagContent(itemXml, "link");
+              const rawCategory = extractTagContent(itemXml, "category");
+              const pubDateStr = extractTagContent(itemXml, "pubDate");
+
+              let pubDate = new Date().toISOString();
+              if (pubDateStr) {
+                const parsed = Date.parse(pubDateStr);
+                if (!isNaN(parsed)) pubDate = new Date(parsed).toISOString();
+              }
+
+              if (title && link) {
+                const imageUrl = extractImageFromItemXml(itemXml, link);
+                const category = classifyTopic(rawCategory, title, description);
+
+                perSourceItems[feed.key].push({
+                  title,
+                  description:
+                    description ||
+                    "برای مطالعه مشروح این خبر و جزئیات کامل گزارش روی کارت کلیک کنید.",
+                  link,
+                  pubDate,
+                  imageUrl,
+                  source: feed.name,
+                  sourceKey: feed.key,
+                  sourceUrl: feed.siteUrl,
+                  category,
+                });
+              }
+            }
+          } catch (feedErr: any) {
+            console.warn(`Iran RSS fetch warning (${feed.key}):`, feedErr?.message || feedErr);
+          }
+        })
+      );
+
+      // Combine balanced articles across all active Iran feeds (up to 10 newest per agency)
+      const combined: any[] = [];
+      for (const feed of IRAN_FEEDS) {
+        const sortedFeed = perSourceItems[feed.key].sort(
+          (a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime()
+        );
+        combined.push(...sortedFeed.slice(0, 10));
+      }
+
+      const seen = new Set<string>();
+      const uniqueArticles: any[] = [];
+      for (const item of combined) {
+        const key = item.link + "|" + item.title.slice(0, 24);
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniqueArticles.push(item);
         }
-        return "";
+      }
+
+      uniqueArticles.sort(
+        (a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime()
+      );
+
+      if (uniqueArticles.length === 0) {
+        return res.json(generateFallbacks());
+      }
+
+      const topArticles = uniqueArticles.slice(0, 56);
+
+      // Enrich missing images (e.g., Asriran or text-only RSS entries) via og:image cache
+      const ogImageCache: Map<string, string> = (globalThis as any).__ogImageCache || new Map();
+      (globalThis as any).__ogImageCache = ogImageCache;
+
+      await Promise.all(
+        topArticles.slice(0, 24).map(async (article) => {
+          if (article.imageUrl || !article.link || !/^https?:\/\//i.test(article.link)) return;
+          if (ogImageCache.has(article.link)) {
+            article.imageUrl = ogImageCache.get(article.link) || "";
+            return;
+          }
+          try {
+            const pageRes = await fetch(article.link, {
+              headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+              signal: AbortSignal.timeout(2500),
+            });
+            if (pageRes.ok) {
+              const html = (await pageRes.text()).slice(0, 45000);
+              const ogMatch =
+                html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+                html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
+                html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
+              if (ogMatch?.[1]) {
+                const resolved = resolveImageUrl(ogMatch[1], article.link);
+                ogImageCache.set(article.link, resolved);
+                article.imageUrl = resolved;
+              }
+            }
+          } catch {}
+        })
+      );
+
+      const sourceCounts: Record<string, number> = {};
+      for (const a of topArticles) {
+        sourceCounts[a.sourceKey] = (sourceCounts[a.sourceKey] || 0) + 1;
+      }
+
+      const payload = {
+        updatedAt: new Date().toISOString(),
+        sources: IRAN_FEEDS.map((f) => ({
+          key: f.key,
+          name: f.name,
+          siteUrl: f.siteUrl,
+          count: sourceCounts[f.key] || 0,
+        })),
+        articles: topArticles,
       };
 
-      let aggregatedArticles: any[] = [];
+      iranNewsCache = { timestamp: Date.now(), payload };
+      res.json(payload);
+    } catch (topRssErr) {
+      console.error("Iran RSS aggregator error:", topRssErr);
+      res.json(generateFallbacks());
+    }
+  });
 
-      await Promise.all(feeds.map(async (rssUrl) => {
-        try {
-          console.log(`Fetching RSS feed: ${rssUrl}`);
-          const response = await fetch(rssUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-              "Accept": "application/xml, text/xml, */*"
-            },
-            signal: AbortSignal.timeout(5000)
-          });
+  // Live time.ir + Hijri calendar sync endpoint
+  const timeIrCache = new Map<string, { timestamp: number; payload: any }>();
 
-          if (response.ok) {
-            const xmlText = await response.text();
-            const items = xmlText.match(/<item[^>]*>([\s\S]*?)<\/item>/gi);
+  const jalaliToGregorianServer = (jy: number, jm: number, jd: number): Date => {
+    let jyAdj = jy + 1595;
+    let days =
+      -355668 +
+      365 * jyAdj +
+      Math.floor(jyAdj / 33) * 8 +
+      Math.floor(((jyAdj % 33) + 3) / 4) +
+      jd +
+      (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+    let gy = 400 * Math.floor(days / 146097);
+    days %= 146097;
+    if (days > 36524) {
+      gy += 100 * Math.floor(--days / 36524);
+      days %= 36524;
+      if (days >= 365) days++;
+    }
+    gy += 4 * Math.floor(days / 1461);
+    days %= 1461;
+    if (days > 365) {
+      gy += Math.floor((days - 1) / 365);
+      days = (days - 1) % 365;
+    }
+    let gd = days + 1;
+    const isLeapG = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+    const salA = [0, 31, isLeapG ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let gm = 0;
+    for (gm = 0; gm < 13 && gd > salA[gm]; gm++) gd -= salA[gm];
+    return new Date(gy, gm - 1, gd);
+  };
 
-            if (items) {
-              for (const itemXml of items) {
-                const title = extractTagContent(itemXml, "title");
-                const description = extractTagContent(itemXml, "description");
-                const rawLink = extractTagContent(itemXml, "link");
-                const pubDateStr = extractTagContent(itemXml, "pubDate");
+  const getJalaliDaysCountServer = (jy: number, jm: number): number => {
+    if (jm <= 6) return 31;
+    if (jm <= 11) return 30;
+    const r = jy % 33;
+    const isLeap = r === 1 || r === 5 || r === 9 || r === 13 || r === 17 || r === 22 || r === 26 || r === 30;
+    return isLeap ? 30 : 29;
+  };
 
-                let pubDate = new Date().toISOString();
-                if (pubDateStr) {
-                  const parseAttempt = Date.parse(pubDateStr);
-                  if (!isNaN(parseAttempt)) {
-                    pubDate = new Date(parseAttempt).toISOString();
-                  }
-                }
+  const HIJRI_MONTH_NAMES_FA = [
+    "",
+    "محرم",
+    "صفر",
+    "ربیع‌الاول",
+    "ربیع‌الثانی",
+    "جمادی‌الاول",
+    "جمادی‌الثانیه",
+    "رجب",
+    "شعبان",
+    "رمضان",
+    "شوال",
+    "ذی‌القعده",
+    "ذی‌الحجه",
+  ];
 
-                if (title && (description || !description)) {
-                  // Decode URL to give actual original URL (e.g. Isna/Mehr/Tasnim)
-                  const link = rawLink.includes("news.google.com") ? decodeGoogleNewsUrl(rawLink) : rawLink;
-                  
-                  // Double clean titles (remove Google News source suffix like "- خبرگزاری مهر" to make it highly professional)
-                  let cleanTitle = title;
-                  const sourceSuffixIndex = title.lastIndexOf(" - ");
-                  if (sourceSuffixIndex !== -1 && sourceSuffixIndex > title.length - 25) {
-                    cleanTitle = title.substring(0, sourceSuffixIndex).trim();
-                  }
+  app.get("/api/timeir", async (req, res) => {
+    try {
+      const tehranNowParts = new Intl.DateTimeFormat("en-US-u-ca-persian", {
+        timeZone: "Asia/Tehran",
+        year: "numeric",
+        month: "numeric",
+      }).formatToParts(new Date());
+      const curJy = parseInt(tehranNowParts.find((p) => p.type === "year")?.value || "1405", 10);
+      const curJm = parseInt(tehranNowParts.find((p) => p.type === "month")?.value || "9", 10);
 
-                  aggregatedArticles.push({ 
-                    title: cleanTitle, 
-                    description: description || "جزئیات تکمیلی این خبر و اطلاعیه مربوطه را در لینک اصلی مطالعه فرمایید.", 
-                    link, 
-                    pubDate 
+      const year = parseInt(String(req.query.year || curJy), 10) || curJy;
+      const month = Math.min(12, Math.max(1, parseInt(String(req.query.month || curJm), 10) || curJm));
+      const cacheKey = `${year}-${month}`;
+
+      const cached = timeIrCache.get(cacheKey);
+      if (cached && Date.now() - cached.timestamp < 6 * 60 * 60 * 1000) {
+        return res.json(cached.payload);
+      }
+
+      const daysCount = getJalaliDaysCountServer(year, month);
+      const eventsByDay: Record<
+        number,
+        {
+          occasions: Array<{ title: string; isHoliday: boolean; dateString?: string; base?: number }>;
+          isHoliday: boolean;
+          hijri?: { day: number; month: number; year: number; monthName: string };
+        }
+      > = {};
+
+      for (let d = 1; d <= daysCount; d++) {
+        const gDate = jalaliToGregorianServer(year, month, d);
+        eventsByDay[d] = {
+          occasions: [],
+          isHoliday: gDate.getDay() === 5,
+        };
+      }
+
+      // 1) Fetch Hijri calendar mapping via AlAdhan Umm-al-Qura for the 1-2 Gregorian months spanned
+      const startG = jalaliToGregorianServer(year, month, 1);
+      const endG = jalaliToGregorianServer(year, month, daysCount);
+      const gMonthsToFetch = new Set<string>([
+        `${startG.getMonth() + 1}-${startG.getFullYear()}`,
+        `${endG.getMonth() + 1}-${endG.getFullYear()}`,
+      ]);
+
+      const hijriByGregKey = new Map<string, { day: number; month: number; year: number; monthName: string }>();
+
+      await Promise.all(
+        Array.from(gMonthsToFetch).map(async (gmKey) => {
+          const [gm, gy] = gmKey.split("-");
+          try {
+            const hRes = await fetch(`https://api.aladhan.com/v1/gToHCalendar/${gm}/${gy}`, {
+              headers: { "User-Agent": "Mozilla/5.0" },
+              signal: AbortSignal.timeout(4500),
+            });
+            if (hRes.ok) {
+              const hJson = await hRes.json();
+              const rows = Array.isArray(hJson?.data) ? hJson.data : [];
+              for (const row of rows) {
+                const gParts = row?.gregorian?.date?.split("-"); // DD-MM-YYYY
+                const hDay = parseInt(row?.hijri?.day || "0", 10);
+                const hMonth = parseInt(row?.hijri?.month?.number || "0", 10);
+                const hYear = parseInt(row?.hijri?.year || "0", 10);
+                if (gParts?.length === 3 && hDay && hMonth) {
+                  const key = `${parseInt(gParts[2], 10)}-${parseInt(gParts[1], 10)}-${parseInt(gParts[0], 10)}`;
+                  hijriByGregKey.set(key, {
+                    day: hDay,
+                    month: hMonth,
+                    year: hYear,
+                    monthName: HIJRI_MONTH_NAMES_FA[hMonth] || row?.hijri?.month?.ar || "",
                   });
                 }
               }
             }
-          }
-        } catch (feedErr: any) {
-          console.warn(`Failed to fetch RSS feed ${rssUrl}:`, feedErr.message || feedErr);
-        }
-      }));
-
-      // Filter aggregated feed using Keywords
-      let filtered = aggregatedArticles.filter(item =>
-        keywords.some(keyword =>
-          item.title?.includes(keyword) ||
-          item.description?.includes(keyword)
-        )
+          } catch {}
+        })
       );
 
-      // If strict filter yields very few results, use all available articles
-      if (filtered.length < 8) {
-        console.log(`Strict filtering returned only ${filtered.length} items. Disabling strict keywords filter to provide more real news.`);
-        filtered = aggregatedArticles;
-      }
-
-      // Unique by link/title to prevent duplicates
-      const seen = new Set();
-      let uniqueFiltered: any[] = [];
-      for (const item of filtered) {
-        const uniqueKey = item.title.substring(0, 15) + item.link;
-        if (!seen.has(uniqueKey)) {
-          seen.add(uniqueKey);
-          uniqueFiltered.push(item);
+      for (let d = 1; d <= daysCount; d++) {
+        const gDate = jalaliToGregorianServer(year, month, d);
+        const gKey = `${gDate.getFullYear()}-${gDate.getMonth() + 1}-${gDate.getDate()}`;
+        const hMapped = hijriByGregKey.get(gKey);
+        if (hMapped) {
+          eventsByDay[d].hijri = hMapped;
+        } else {
+          try {
+            const parts = new Intl.DateTimeFormat("en-US-u-ca-islamic-umalqura", {
+              day: "numeric",
+              month: "numeric",
+              year: "numeric",
+            }).formatToParts(gDate);
+            const hd = parseInt(parts.find((p) => p.type === "day")?.value || "0", 10);
+            const hm = parseInt(parts.find((p) => p.type === "month")?.value || "0", 10);
+            const hy = parseInt(parts.find((p) => p.type === "year")?.value || "1448", 10);
+            if (hd && hm) {
+              eventsByDay[d].hijri = {
+                day: hd,
+                month: hm,
+                year: hy,
+                monthName: HIJRI_MONTH_NAMES_FA[hm] || "",
+              };
+            }
+          } catch {}
         }
       }
 
-      // If we got NO real articles from feeds (e.g. absolute offline status), only then use static fallback articles
-      if (uniqueFiltered.length === 0) {
-        console.log("No real news gathered. Merging mock fallbacks for redundancy.");
-        uniqueFiltered = generateFallbacks();
+      // 2) Live scrape time.ir RSC payload for occasions, holidays & current-month Hijri numbers
+      let timeIrSynced = false;
+      try {
+        const tRes = await fetch("https://www.time.ir/", {
+          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+          signal: AbortSignal.timeout(5500),
+        });
+        if (tRes.ok) {
+          const html = await tRes.text();
+
+          // Extract escaped event_list array from Next.js RSC stream
+          const evMatch = html.match(/\\"event_list\\":(\[[^\]]*\])/);
+          if (evMatch?.[1]) {
+            const unescaped = evMatch[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+            const parsedEvents = JSON.parse(unescaped);
+            if (Array.isArray(parsedEvents)) {
+              for (const ev of parsedEvents) {
+                if (Number(ev.jalali_month) === month && Number(ev.jalali_day) >= 1 && Number(ev.jalali_day) <= daysCount) {
+                  const dayNum = Number(ev.jalali_day);
+                  timeIrSynced = true;
+                  const title = String(ev.title || "").trim();
+                  const isHol = Boolean(ev.is_holiday);
+                  if (title && !eventsByDay[dayNum].occasions.some((o) => o.title === title)) {
+                    eventsByDay[dayNum].occasions.push({
+                      title,
+                      isHoliday: isHol,
+                      dateString: ev.date_string ? String(ev.date_string) : undefined,
+                      base: typeof ev.base === "number" ? ev.base : undefined,
+                    });
+                  }
+                  if (isHol) eventsByDay[dayNum].isHoliday = true;
+                }
+              }
+            }
+          }
+
+          // When viewing the active month on time.ir, also sync exact Hijri day & holiday status from time.ir day cells
+          if (year === curJy && month === curJm) {
+            const evIdx = html.indexOf('\\"event_list\\"');
+            if (evIdx > 100) {
+              const sliceBefore = html.slice(Math.max(0, evIdx - 9000), evIdx);
+              const escapedArrStart = sliceBefore.lastIndexOf('[{\\"index_in_base1\\"');
+              const plainArrStart = sliceBefore.lastIndexOf('[{"index_in_base1"');
+              const startPos = escapedArrStart !== -1 ? escapedArrStart : plainArrStart;
+              if (startPos !== -1) {
+                const rawArr = sliceBefore.slice(startPos).replace(/,$/, "");
+                const cleanArrStr = rawArr.replace(/\\"/g, '"');
+                try {
+                  const daysArr = JSON.parse(cleanArrStr);
+                  if (Array.isArray(daysArr)) {
+                    for (const cell of daysArr) {
+                      if (cell.enabled && Number(cell.index_in_base1) >= 1 && Number(cell.index_in_base1) <= daysCount) {
+                        const dNum = Number(cell.index_in_base1);
+                        timeIrSynced = true;
+                        if (cell.is_holiday || cell.is_weekend) {
+                          eventsByDay[dNum].isHoliday = true;
+                        }
+                        if (Number(cell.index_in_base3) > 0 && eventsByDay[dNum].hijri) {
+                          eventsByDay[dNum].hijri!.day = Number(cell.index_in_base3);
+                        }
+                      }
+                    }
+                  }
+                } catch {}
+              }
+            }
+          }
+        }
+      } catch (timeIrErr: any) {
+        console.warn("time.ir sync skipped:", timeIrErr?.message || timeIrErr);
       }
 
-      // Sort by publication date desc
-      uniqueFiltered.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
-
-      // Take top 25 news articles
-      res.json(uniqueFiltered.slice(0, 25));
-    } catch (topRssErr) {
-      console.error("Top-level RSS aggregator error:", topRssErr);
-      res.json(generateFallbacks());
+      const payload = {
+        year,
+        month,
+        synced: timeIrSynced,
+        source: timeIrSynced ? "time.ir" : "calendar-sync",
+        eventsByDay,
+      };
+      timeIrCache.set(cacheKey, { timestamp: Date.now(), payload });
+      res.json(payload);
+    } catch (err: any) {
+      console.error("/api/timeir error:", err);
+      res.status(500).json({ error: "خطا در همگام‌سازی تقویم time.ir" });
     }
   });
 
@@ -1008,17 +1324,48 @@ async function startServer() {
         }
       }
 
+      const DEFAULT_CF_WORKER_URL = "https://gemini-iran-proxy.kosardezgraphic.workers.dev";
+
+      const resolveSafeWorkerUrl = (candidate?: string): string => {
+        const fallback = (
+          process.env.CLOUDFLARE_WORKER_URL ||
+          process.env.VITE_GEMINI_PROXY_URL ||
+          DEFAULT_CF_WORKER_URL
+        )
+          .trim()
+          .replace(/\/$/, "");
+
+        if (!candidate || typeof candidate !== "string") return fallback;
+        try {
+          const parsed = new URL(candidate.trim());
+          const fallbackHost = new URL(fallback).hostname;
+          const isAllowedHost =
+            parsed.hostname === fallbackHost ||
+            parsed.hostname.endsWith(".workers.dev");
+          if (parsed.protocol === "https:" && isAllowedHost) {
+            return parsed.origin;
+          }
+        } catch {}
+        return fallback;
+      };
+
+      const cleanWorkerUrl = resolveSafeWorkerUrl(req.body?.workerUrl);
+
       const ai = new GoogleGenAI({
         apiKey: geminiKey.trim(),
         httpOptions: {
+          baseUrl: cleanWorkerUrl,
           headers: {
             "User-Agent": "aistudio-build",
+            "x-target": "https://generativelanguage.googleapis.com",
+            "Target-URL": "https://generativelanguage.googleapis.com",
+            "x-upstream": "https://generativelanguage.googleapis.com",
           },
         },
       });
 
       const systemInstruction =
-        "شما دستیار هوشمند فارسی «همیارنت» مبتنی بر جمنای هستید. وظیفه شما پاسخ دقیق، صبورانه، شفاف و کاربردی به پرسش‌های کاربران در زمینه‌های پژوهش، نگارش، ترجمه، برنامه‌نویسی، تحلیل تصویر و اسناد (PDF و فایل متنی) و راهنمایی امور روزمره به زبان فارسی روان و ساختاریافته است.";
+        "شما دستیار هوشمند فارسی «همیارنت» مبتنی بر جمنای هستید. وظیفه شما پاسخ دقیق، صبورانه، شفاف و کاربردی به پرسش‌های کاربران در زمینه‌های پژوهش، نگارش، ترجمه، برنامه‌نویسی، تحلیل تصویر و اسناد (PDF و فایل متنی) و راهنمای امور روزمره به زبان فارسی روان و ساختاریافته است.";
 
       let formattedMessage = String(message || "").trim();
       if (ocrText && ocrText.trim()) {
@@ -1074,13 +1421,76 @@ async function startServer() {
         });
       }
 
-      return res.json({ text: replyText });
+      return res.json({
+        text: replyText,
+        via: "cloudflare-worker",
+        workerUrl: cleanWorkerUrl,
+      });
     } catch (chatError: any) {
-      console.error("Gemini Chat API route error:", chatError);
+      console.error("Gemini Chat via Cloudflare Worker error:", chatError);
       const errMsg = chatError?.message || String(chatError);
-      return res.status(500).json({
-        error: `خطا در ارتباط با هوش مصنوعی جمنای: ${errMsg}`,
+      const isLeakedOrAuth =
+        errMsg.includes("leaked") ||
+        errMsg.includes("API key") ||
+        errMsg.includes("PERMISSION_DENIED") ||
+        chatError?.status === 403;
+
+      return res.status(chatError?.status === 403 ? 403 : 500).json({
+        error: isLeakedOrAuth
+          ? "ارتباط با ورکر کلادفلر برقرار شد، اما کلید API جمنای روی سرور نامعتبر یا مسدود شده است. لطفاً کلید معتبر را در بخش Secrets (GEMINI_API_KEY) جایگزین کنید."
+          : `خطا در ارتباط با هوش مصنوعی از طریق ورکر کلادفلر: ${errMsg}`,
         details: errMsg,
+      });
+    }
+  });
+
+  // Cloudflare Worker health/status inspection endpoint
+  app.get("/api/worker-status", async (req, res) => {
+    const DEFAULT_CF_WORKER_URL = "https://gemini-iran-proxy.kosardezgraphic.workers.dev";
+    const envWorker = (
+      process.env.CLOUDFLARE_WORKER_URL ||
+      process.env.VITE_GEMINI_PROXY_URL ||
+      DEFAULT_CF_WORKER_URL
+    )
+      .trim()
+      .replace(/\/$/, "");
+
+    let targetWorker = envWorker;
+    const requested = typeof req.query.url === "string" ? req.query.url.trim() : "";
+    if (requested) {
+      try {
+        const parsed = new URL(requested);
+        const envHost = new URL(envWorker).hostname;
+        if (
+          parsed.protocol === "https:" &&
+          (parsed.hostname === envHost || parsed.hostname.endsWith(".workers.dev"))
+        ) {
+          targetWorker = parsed.origin;
+        }
+      } catch {}
+    }
+
+    const started = Date.now();
+    try {
+      const wRes = await fetch(`${targetWorker}/`, {
+        headers: { "User-Agent": "HamyarNet-Server" },
+        signal: AbortSignal.timeout(5000),
+      });
+      const latencyMs = Date.now() - started;
+      const info = await wRes.json().catch(() => ({}));
+      return res.json({
+        online: wRes.ok && (info?.status === "online" || wRes.status === 200),
+        workerUrl: targetWorker,
+        service: info?.service || "Cloudflare Worker",
+        version: info?.version || "",
+        latencyMs,
+      });
+    } catch (err: any) {
+      return res.json({
+        online: false,
+        workerUrl: targetWorker,
+        latencyMs: Date.now() - started,
+        error: err?.message || "خطا در برقراری ارتباط با ورکر کلادفلر",
       });
     }
   });

@@ -14,7 +14,11 @@ import {
   LogIn,
   LogOut,
   Moon,
+  Newspaper,
   Palette,
+  RefreshCw,
+  RotateCcw,
+  Server,
   Settings,
   Sparkles,
   Sun,
@@ -39,7 +43,14 @@ import {
 } from './components/AppearanceSettings';
 import { HamyarWingLogo } from './components/BrandIcons';
 import type { AppSettings, User } from './types';
-import { checkBackendStatus } from './utils/resilientApi';
+import {
+  checkBackendStatus,
+  checkWorkerHealth,
+  DEFAULT_CLOUDFLARE_WORKER_URL,
+  getProxyUrl,
+  setProxyUrl,
+  type WorkerHealthResult,
+} from './utils/resilientApi';
 import { googleSignIn } from './utils/firebaseAuth';
 import { uploadBackupToGoogleDrive, restoreBackupFromGoogleDrive } from './utils/googleDrive';
 import { syncToFirestore, syncFromFirestore } from './utils/firestoreSync';
@@ -86,13 +97,12 @@ const App: React.FC = () => {
   const appearance = appSettings.appearance || DEFAULT_APPEARANCE;
   const resolvedMode = resolveThemeMode(appearance.themeMode);
 
-  // 0: خانه | 1: سایت‌ها | 2: بازارها | 3: هوش مصنوعی | 4: ابزارها | 5: تنظیمات
+  // 0: خانه | 1: سایت‌ها | 2: بازارها | 3: اخبار | 4: هوش مصنوعی | 5: ابزارها | 6: تنظیمات
   const [activeTab, setActiveTab] = useState<number>(0);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showLens, setShowLens] = useState(false);
-  const [showNewsModal, setShowNewsModal] = useState(false);
 
   // Backup & Cloud Sync State
   const [backupStatus, setBackupStatus] = useState<{ type: 'success' | 'error' | 'none'; msg: string }>({
@@ -108,12 +118,20 @@ const App: React.FC = () => {
   const [googleBackupLoading, setGoogleBackupLoading] = useState(false);
   const [firestoreSyncLoading, setFirestoreSyncLoading] = useState(false);
 
+  // Cloudflare Worker AI Bridge State
+  const [workerUrlInput, setWorkerUrlInput] = useState<string>(() => getProxyUrl());
+  const [workerHealth, setWorkerHealth] = useState<WorkerHealthResult | null>(null);
+  const [workerTestLoading, setWorkerTestLoading] = useState(false);
+
   useEffect(() => {
     applyAppearanceToDom(appearance);
   }, [appearance]);
 
   useEffect(() => {
     checkBackendStatus().catch(() => {});
+    checkWorkerHealth(getProxyUrl())
+      .then((res) => setWorkerHealth(res))
+      .catch(() => {});
 
     try {
       const savedUser = localStorage.getItem('user_session');
@@ -123,10 +141,35 @@ const App: React.FC = () => {
     const autoTriggerDrive = localStorage.getItem('auto_trigger_google_drive');
     if (autoTriggerDrive === 'true') {
       localStorage.removeItem('auto_trigger_google_drive');
-      setActiveTab(5);
+      setActiveTab(6);
       setTimeout(() => handleConnectGoogleDrive(true), 800);
     }
   }, []);
+
+  const handleSaveAndTestWorker = async (overrideUrl?: string) => {
+    setWorkerTestLoading(true);
+    try {
+      const savedUrl = setProxyUrl(overrideUrl ?? workerUrlInput);
+      setWorkerUrlInput(savedUrl);
+
+      let result: WorkerHealthResult | null = null;
+      try {
+        const res = await fetch(`/api/worker-status?url=${encodeURIComponent(savedUrl)}`, {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          result = await res.json();
+        }
+      } catch {}
+
+      if (!result || !result.online) {
+        result = await checkWorkerHealth(savedUrl);
+      }
+      setWorkerHealth(result);
+    } finally {
+      setWorkerTestLoading(false);
+    }
+  };
 
   const saveSettings = (nextSettings: AppSettings) => {
     setAppSettings(nextSettings);
@@ -322,9 +365,10 @@ const App: React.FC = () => {
     { id: 0, label: 'خانه', icon: Home },
     { id: 1, label: 'سایت‌ها', icon: Globe },
     { id: 2, label: 'بازارها', icon: TrendingUp },
-    { id: 3, label: 'هوش مصنوعی', icon: Sparkles },
-    { id: 4, label: 'ابزارها', icon: LayoutGrid },
-    { id: 5, label: 'تنظیمات', icon: Settings },
+    { id: 3, label: 'اخبار', icon: Newspaper },
+    { id: 4, label: 'هوش مصنوعی', icon: Sparkles },
+    { id: 5, label: 'ابزارها', icon: LayoutGrid },
+    { id: 6, label: 'تنظیمات', icon: Settings },
   ];
 
   return (
@@ -365,9 +409,9 @@ const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab(5)}
+            onClick={() => setActiveTab(6)}
             className={`w-9 h-9 md:w-10 md:h-10 rounded-full backdrop-blur-xl border shadow-sm flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
-              activeTab === 5
+              activeTab === 6
                 ? 'bg-indigo-600 text-white border-indigo-500'
                 : 'bg-white/75 hover:bg-white dark:bg-slate-900/75 dark:hover:bg-slate-800 border-white/90 dark:border-white/15 text-[#1e2952] dark:text-slate-100'
             }`}
@@ -378,9 +422,9 @@ const App: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab(5)}
+            onClick={() => setActiveTab(6)}
             className={`w-9 h-9 md:w-10 md:h-10 rounded-full backdrop-blur-xl border shadow-sm flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
-              activeTab === 5
+              activeTab === 6
                 ? 'bg-indigo-600 text-white border-indigo-500'
                 : 'bg-white/75 hover:bg-white dark:bg-slate-900/75 dark:hover:bg-slate-800 border-white/90 dark:border-white/15 text-[#1e2952] dark:text-slate-100'
             }`}
@@ -408,9 +452,9 @@ const App: React.FC = () => {
         {activeTab === 0 && (
           <HomeDashboard
             onOpenSites={() => setActiveTab(1)}
-            onOpenAIHub={() => setActiveTab(3)}
-            onOpenAIChat={() => setActiveTab(3)}
-            onOpenNewsModal={() => setShowNewsModal(true)}
+            onOpenAIHub={() => setActiveTab(4)}
+            onOpenAIChat={() => setActiveTab(4)}
+            onOpenNewsTab={() => setActiveTab(3)}
             onOpenLens={() => setShowLens(true)}
           />
         )}
@@ -447,9 +491,39 @@ const App: React.FC = () => {
 
         {activeTab === 2 && <MarketsPage />}
 
-        {activeTab === 3 && <AIChat onBackHome={() => setActiveTab(0)} />}
+        {activeTab === 3 && (
+          <div className="w-full max-w-[1260px] mx-auto h-[calc(100dvh-175px)] min-h-[500px] rounded-[28px] p-5 md:p-6 bg-white/82 dark:bg-slate-900/82 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-sky-400">
+                  <Newspaper size={20} />
+                </div>
+                <div>
+                  <h2 className="text-base md:text-lg font-black text-slate-900 dark:text-white">
+                    اخبار ایران
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    پوشش لحظه‌ای از خبرگزاری‌های رسمی ایران (ایسنا، مهر، خبرآنلاین، تابناک، باشگاه خبرنگاران، تسنیم و عصر ایران)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab(0)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+              >
+                بازگشت به خانه
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <NewsWidget />
+            </div>
+          </div>
+        )}
 
-        {activeTab === 4 && (
+        {activeTab === 4 && <AIChat onBackHome={() => setActiveTab(0)} />}
+
+        {activeTab === 5 && (
           <div className="w-full max-w-[1160px] mx-auto h-[calc(100dvh-175px)] min-h-[500px] rounded-[28px] p-5 md:p-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-2xl flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-3 shrink-0">
               <div className="flex items-center gap-2.5">
@@ -461,7 +535,7 @@ const App: React.FC = () => {
                     ابزارهای کاربردی
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    مدیریت کارها، یادداشت‌های شخصی، تقویم شمسی و وضعیت آب‌وهوا
+                    تقویم شمسی هماهنگ با time.ir، مدیریت کارها و یادداشت‌های شخصی
                   </p>
                 </div>
               </div>
@@ -479,7 +553,7 @@ const App: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 5 && (
+        {activeTab === 6 && (
           <div className="w-full max-w-[1160px] mx-auto rounded-[28px] p-5 md:p-7 bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3.5">
               <div className="flex items-center gap-2.5">
@@ -506,6 +580,96 @@ const App: React.FC = () => {
 
             {/* Integrated Full-Page Personalization Studio with Live Preview */}
             <AppearanceSettings appSettings={appSettings} saveSettings={saveSettings} />
+
+            {/* Cloudflare Worker AI Connection Card */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-white/10">
+              <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <Server size={17} className="text-indigo-600 dark:text-indigo-400" />
+                      <span>اتصال هوش مصنوعی با ورکر کلادفلر (Cloudflare Worker)</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      تمام درخواست‌های دستیار هوشمند جمنای از طریق نشانی ورکر زیر مسیریابی می‌شوند.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-extrabold">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        workerTestLoading
+                          ? 'bg-amber-400 animate-pulse'
+                          : workerHealth?.online
+                          ? 'bg-emerald-500'
+                          : 'bg-rose-500'
+                      }`}
+                    />
+                    <span
+                      className={
+                        workerTestLoading
+                          ? 'text-amber-600 dark:text-amber-300'
+                          : workerHealth?.online
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }
+                    >
+                      {workerTestLoading
+                        ? 'در حال آزمایش...'
+                        : workerHealth?.online
+                        ? `متصل${typeof workerHealth.latencyMs === 'number' ? ` (${workerHealth.latencyMs}ms)` : ''}`
+                        : 'آفلاین'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={workerUrlInput}
+                    onChange={(e) => setWorkerUrlInput(e.target.value)}
+                    placeholder={DEFAULT_CLOUDFLARE_WORKER_URL}
+                    className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-white/15 text-xs font-mono text-slate-800 dark:text-white outline-none focus:border-indigo-500"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveAndTestWorker()}
+                      disabled={workerTestLoading}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <RefreshCw size={14} className={workerTestLoading ? 'animate-spin' : ''} />
+                      <span>تست اتصال ورکر</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveAndTestWorker(DEFAULT_CLOUDFLARE_WORKER_URL)}
+                      disabled={workerTestLoading}
+                      className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw size={13} />
+                      <span>پیش‌فرض</span>
+                    </button>
+                  </div>
+                </div>
+
+                {workerHealth && (
+                  <p
+                    className={`text-[11px] font-bold ${
+                      workerHealth.online
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {workerHealth.online
+                      ? `اتصال به ${workerHealth.service || 'Cloudflare Worker'}${
+                          workerHealth.version ? ` (نسخه ${workerHealth.version})` : ''
+                        } با موفقیت تأیید شد.`
+                      : `خطا در تست اتصال: ${workerHealth.error || 'ورکر در دسترس نیست'}`}
+                  </p>
+                )}
+              </div>
+            </div>
 
             {/* Backup & Account Sync Section */}
             <div className="pt-4 border-t border-slate-200/80 dark:border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -660,12 +824,12 @@ const App: React.FC = () => {
         )}
       </main>
 
-      {/* Floating Bottom 6-Tab Pill Dock */}
+      {/* Floating Bottom 7-Tab Pill Dock */}
       <nav
         aria-label="منوی اصلی"
-        className="fixed bottom-3.5 md:bottom-4 left-1/2 -translate-x-1/2 z-[400] w-[min(740px,calc(100vw-20px))] rounded-full bg-white/82 dark:bg-slate-900/85 backdrop-blur-2xl border border-white/90 dark:border-white/15 shadow-[0_12px_38px_rgba(30,41,82,0.18)] px-2 md:px-4 py-1.5"
+        className="fixed bottom-3.5 md:bottom-4 left-1/2 -translate-x-1/2 z-[400] w-[min(820px,calc(100vw-20px))] rounded-full bg-white/82 dark:bg-slate-900/85 backdrop-blur-2xl border border-white/90 dark:border-white/15 shadow-[0_12px_38px_rgba(30,41,82,0.18)] px-2 md:px-4 py-1.5"
       >
-        <div className="grid grid-cols-6 items-center divide-x divide-x-reverse divide-slate-400/25 dark:divide-white/10">
+        <div className="grid grid-cols-7 items-center divide-x divide-x-reverse divide-slate-400/25 dark:divide-white/10">
           {dockItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -692,30 +856,6 @@ const App: React.FC = () => {
           })}
         </div>
       </nav>
-
-      {/* News Modal */}
-      {showNewsModal && (
-        <div
-          className="fixed inset-0 z-[800] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-md"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowNewsModal(false);
-          }}
-        >
-          <div className="w-full max-w-2xl h-[78vh] rounded-[28px] bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-white/15 p-5 md:p-6 shadow-2xl relative flex flex-col">
-            <button
-              type="button"
-              onClick={() => setShowNewsModal(false)}
-              className="absolute top-4 left-4 p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 cursor-pointer z-10"
-              aria-label="بستن"
-            >
-              <X size={18} />
-            </button>
-            <div className="flex-1 min-h-0">
-              <NewsWidget />
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Profile Modal */}
       {showProfileModal && currentUser && (
@@ -747,7 +887,7 @@ const App: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setShowProfileModal(false);
-                  setActiveTab(5);
+                  setActiveTab(6);
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer"
               >

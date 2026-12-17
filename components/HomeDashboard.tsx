@@ -1,27 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
+  CalendarDays,
   ChevronLeft,
-  ChevronRight,
   Clock,
   ExternalLink,
   Flame,
   Globe,
   History,
+  ListTodo,
   MessageSquareText,
   Mic,
-  Newspaper,
   Plus,
   Search,
   Sparkles,
   Star,
+  StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
 import SimpleWeatherWidget from './SimpleWeatherWidget';
 import SiteFavicon from './SiteFavicon';
+import JalaliCalendar from './JalaliCalendar';
+import TaskManager from './TaskManager';
+import NotesWidget from './NotesWidget';
 import { toJalali, toPersianDigits } from '../utils/jalali';
-import { getResilientApiUrl, safeFetch } from '../utils/resilientApi';
 import {
   FrequentSiteEntry,
   getFrequentSites,
@@ -67,7 +70,7 @@ interface HomeDashboardProps {
   onOpenSites: () => void;
   onOpenAIHub: () => void;
   onOpenAIChat: () => void;
-  onOpenNewsModal: () => void;
+  onOpenNewsTab: () => void;
   onOpenLens: () => void;
 }
 
@@ -89,38 +92,31 @@ const AI_ASSISTANTS = [
   { title: 'DeepSeek', url: 'https://chat.deepseek.com' },
 ];
 
-const FALLBACK_NEWS_ITEMS: FeaturedNewsItem[] = [
-  {
-    title: 'تهران در آستانه تابستان؛ افزایش دما در روزهای آینده',
-    description:
-      'بر اساس آخرین نقشه‌های هواشناسی، دمای پایتخت و شهرهای مرکزی در روزهای پیش‌رو روند افزایشی خواهد داشت.',
-    link: 'https://www.khabaronline.ir/',
-  },
-  {
-    title: 'گزارش لحظه‌ای بازار ارز، طلا و شاخص کل بورس در معاملات امروز',
-    description:
-      'نوسانات بازار طلا و ارز همراه با تازه‌ترین تغییرات شاخص کل بورس تهران را در بخش بازارها پیگیری کنید.',
-    link: 'https://www.tgju.org/',
-  },
-  {
-    title: 'توسعه خدمات غیرحضوری پنجره ملی خدمات دولت هوشمند',
-    description:
-      'امکان استعلام سوابق بیمه‌ای، اسناد و دریافت گواهی‌های الکترونیکی به‌صورت یکپارچه و آنلاین فراهم شده است.',
-    link: 'https://my.gov.ir/',
-  },
-  {
-    title: 'به‌روزرسانی ابزارهای هوش مصنوعی برای خلاصه‌سازی و تحلیل اسناد فارسی',
-    description:
-      'با نسخه جدید دستیار جمنای در همیارنت می‌توانید تصاویر و فایل‌های متنی و PDF خود را سریع تحلیل کنید.',
-    link: 'https://gemini.google.com/',
-  },
-];
+const readPendingTasksCount = (): number => {
+  try {
+    const raw = localStorage.getItem('tasks_v2');
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) {
+      return parsed.filter((t: any) => !t?.completed).length;
+    }
+  } catch {}
+  return 0;
+};
+
+const readNotesCount = (): number => {
+  try {
+    const raw = localStorage.getItem('notes_db');
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) return parsed.length;
+  } catch {}
+  return 0;
+};
 
 const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onOpenSites,
   onOpenAIHub,
   onOpenAIChat,
-  onOpenNewsModal,
+  onOpenNewsTab,
   onOpenLens,
 }) => {
   const [now, setNow] = useState(new Date());
@@ -129,10 +125,11 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [bmTitle, setBmTitle] = useState('');
   const [bmUrl, setBmUrl] = useState('');
 
-  // 5-second auto-advancing news slideshow
-  const [newsList, setNewsList] = useState<FeaturedNewsItem[]>(FALLBACK_NEWS_ITEMS);
-  const [newsIndex, setNewsIndex] = useState(0);
-  const [isNewsPaused, setIsNewsPaused] = useState(false);
+  // Bento Card 3-Tab state (Calendar default | Tasks | Notes) & floating corner round quick drawers
+  const [widgetTab, setWidgetTab] = useState<'calendar' | 'tasks' | 'notes'>('calendar');
+  const [quickPopup, setQuickPopup] = useState<'tasks' | 'notes' | null>(null);
+  const [pendingTasksCount, setPendingTasksCount] = useState<number>(readPendingTasksCount);
+  const [notesCount, setNotesCount] = useState<number>(readNotesCount);
 
   // Search bar & frequent sites state
   const [searchTerm, setSearchTerm] = useState('');
@@ -172,54 +169,18 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
     return () => window.removeEventListener('frequent_sites_updated', syncFrequent);
   }, []);
 
-  // Load featured news quietly without breaking UI offline
   useEffect(() => {
-    let active = true;
-    const loadTopNews = async () => {
-      try {
-        const cached = localStorage.getItem('cafenet_cached_announcements_v2');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0 && active) {
-            setNewsList(parsed.slice(0, 8));
-          }
-        }
-      } catch {}
-
-      try {
-        const isBlocked = localStorage.getItem('cafenet_backend_blocked') === 'true';
-        if (!isBlocked) {
-          const res = await safeFetch(getResilientApiUrl('/api/announcements'));
-          if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data) && data.length > 0 && active) {
-              setNewsList(data.slice(0, 8));
-              localStorage.setItem('cafenet_cached_announcements_v2', JSON.stringify(data));
-            }
-          }
-        }
-      } catch {}
+    const syncCounts = () => {
+      setPendingTasksCount(readPendingTasksCount());
+      setNotesCount(readNotesCount());
     };
-    loadTopNews();
+    window.addEventListener('tasks_updated', syncCounts);
+    window.addEventListener('notes_updated', syncCounts);
     return () => {
-      active = false;
+      window.removeEventListener('tasks_updated', syncCounts);
+      window.removeEventListener('notes_updated', syncCounts);
     };
   }, []);
-
-  // Auto-advance featured news every 5 seconds unless hovered
-  useEffect(() => {
-    if (isNewsPaused || newsList.length <= 1) return;
-    const interval = window.setInterval(() => {
-      setNewsIndex((prev) => (prev + 1) % newsList.length);
-    }, 5000);
-    return () => window.clearInterval(interval);
-  }, [isNewsPaused, newsList.length]);
-
-  useEffect(() => {
-    if (newsIndex >= newsList.length) {
-      setNewsIndex(0);
-    }
-  }, [newsList.length, newsIndex]);
 
   // Autocomplete suggestions via JSONP
   useEffect(() => {
@@ -260,7 +221,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   }, [frequentSites, searchTerm]);
 
   const jalali = toJalali(now);
-  const formattedJalaliDate = `${jalali.dayOfWeek} ${toPersianDigits(jalali.jd)} ${jalali.monthName} ${toPersianDigits(jalali.jy)}`;
+  const formattedJalaliDate = `${jalali.dayName} ${toPersianDigits(jalali.jd)} ${jalali.monthName} ${toPersianDigits(jalali.jy)}`;
   const hours = toPersianDigits(String(now.getHours()).padStart(2, '0'));
   const minutes = toPersianDigits(String(now.getMinutes()).padStart(2, '0'));
 
@@ -363,7 +324,6 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
     window.open(site.url, '_blank', 'noopener,noreferrer');
   };
 
-  const currentNews = newsList[newsIndex] || FALLBACK_NEWS_ITEMS[0];
   const hasDropdownContent =
     searchTerm.trim().length === 0
       ? frequentSites.length > 0 || searchHistory.length > 0
@@ -626,7 +586,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setFrequentSites(trackSiteVisit(site.title, site.url));
-                      onOpenNewsModal();
+                      onOpenNewsTab();
                     }}
                     className="group flex flex-col items-center justify-center gap-2 py-3 px-1.5 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all cursor-pointer"
                   >
@@ -733,92 +693,41 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </section>
       </div>
 
-      {/* Bento Grid: Row 2 (Featured News 5s Slider 4 cols + AI Hero Promo 4 cols + AI Assistants 4 cols) */}
+      {/* Bento Grid: Row 2 (Calendar/Tasks/Notes 3-Tab Widget 4 cols + AI Hero Promo 4 cols + AI Assistants 4 cols) */}
       <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        {/* Right Card: Featured News (5-second auto slideshow keeping exact card geometry) */}
-        <section
-          onMouseEnter={() => setIsNewsPaused(true)}
-          onMouseLeave={() => setIsNewsPaused(false)}
-          className="lg:col-span-4 rounded-[26px] p-4 md:p-5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_14px_38px_rgba(31,41,82,0.12)] flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="flex items-center gap-2 text-sm md:text-[15px] font-black text-[#172144] dark:text-white">
-              <Newspaper size={18} className="text-blue-600 dark:text-sky-400" />
-              <span>اخبار منتخب</span>
-            </h2>
-            <div className="flex items-center gap-2">
-              {newsList.length > 1 && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNewsIndex((prev) => (prev - 1 + newsList.length) % newsList.length)
-                    }
-                    aria-label="خبر قبلی"
-                    className="p-1 rounded-full hover:bg-slate-200/70 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 cursor-pointer transition-colors"
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewsIndex((prev) => (prev + 1) % newsList.length)}
-                    aria-label="خبر بعدی"
-                    className="p-1 rounded-full hover:bg-slate-200/70 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 cursor-pointer transition-colors"
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={onOpenNewsModal}
-                className="text-xs font-extrabold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
-              >
-                مشاهده همه
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5">
-            <button
-              type="button"
-              onClick={onOpenNewsModal}
-              className="flex-1 text-right text-xs md:text-[13px] font-extrabold leading-relaxed text-[#172144] dark:text-slate-100 hover:text-blue-700 dark:hover:text-sky-300 transition-colors line-clamp-3 cursor-pointer"
-            >
-              {currentNews.title}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenNewsModal}
-              className="w-[148px] h-[88px] shrink-0 rounded-2xl overflow-hidden border border-white/80 dark:border-white/15 shadow-sm group cursor-pointer"
-              title="خواندن خبر"
-            >
-              <img
-                src="/assets/images/tehran_news_thumb.jpg"
-                alt={currentNews.title}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-              />
-            </button>
-          </div>
-
-          {newsList.length > 1 && (
-            <div className="flex items-center justify-center gap-1.5 mt-2.5">
-              {newsList.map((_, idx) => (
+        {/* Right Card: 3-Tab Widget (Calendar default | Tasks | Notes) */}
+        <section className="lg:col-span-4 rounded-[26px] p-4 bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_14px_38px_rgba(31,41,82,0.12)] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-1 bg-slate-100/85 dark:bg-white/5 p-1 rounded-2xl border border-slate-200/75 dark:border-white/10 shrink-0">
+            {[
+              { id: 'calendar' as const, label: 'تقویم', icon: CalendarDays },
+              { id: 'tasks' as const, label: 'کارهای من', icon: ListTodo },
+              { id: 'notes' as const, label: 'یادداشت‌ها', icon: StickyNote },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = widgetTab === tab.id;
+              return (
                 <button
-                  key={idx}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setNewsIndex(idx)}
-                  aria-label={`اسلاید ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === newsIndex
-                      ? 'w-5 bg-blue-600 dark:bg-sky-400'
-                      : 'w-1.5 bg-slate-300/90 dark:bg-white/25 hover:bg-slate-400'
+                  onClick={() => setWidgetTab(tab.id)}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-white/10'
                   }`}
-                />
-              ))}
-            </div>
-          )}
+                >
+                  <Icon size={13} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex-1 min-h-0">
+            {widgetTab === 'calendar' && <JalaliCalendar compact />}
+            {widgetTab === 'tasks' && <TaskManager compact />}
+            {widgetTab === 'notes' && <NotesWidget compact />}
+          </div>
         </section>
 
         {/* Center Card: HamyarNet AI Hero Promo */}
@@ -961,6 +870,95 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <ExternalLink size={14} />
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Two Floating Circular Quick-Access Buttons in Bottom-Left Corner (Tasks & Notes) */}
+      <div className="fixed bottom-20 md:bottom-24 left-4 md:left-7 z-[350] flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setQuickPopup(quickPopup === 'tasks' ? null : 'tasks')}
+          aria-label="کارهای من"
+          title="کارهای من"
+          className={`relative w-12 h-12 rounded-full backdrop-blur-2xl border shadow-[0_10px_28px_rgba(30,41,82,0.22)] flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer ${
+            quickPopup === 'tasks'
+              ? 'bg-indigo-600 text-white border-indigo-400'
+              : 'bg-white/88 hover:bg-white dark:bg-slate-900/88 dark:hover:bg-slate-800 border-white/90 dark:border-white/20 text-indigo-600 dark:text-indigo-300'
+          }`}
+        >
+          <ListTodo size={20} />
+          {pendingTasksCount > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow tabular-nums">
+              {toPersianDigits(pendingTasksCount)}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setQuickPopup(quickPopup === 'notes' ? null : 'notes')}
+          aria-label="یادداشت‌ها"
+          title="یادداشت‌ها"
+          className={`relative w-12 h-12 rounded-full backdrop-blur-2xl border shadow-[0_10px_28px_rgba(30,41,82,0.22)] flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer ${
+            quickPopup === 'notes'
+              ? 'bg-amber-500 text-white border-amber-300'
+              : 'bg-white/88 hover:bg-white dark:bg-slate-900/88 dark:hover:bg-slate-800 border-white/90 dark:border-white/20 text-amber-600 dark:text-amber-300'
+          }`}
+        >
+          <StickyNote size={20} />
+          {notesCount > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-indigo-600 text-white text-[10px] font-black flex items-center justify-center shadow tabular-nums">
+              {toPersianDigits(notesCount)}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Quick Pop-over Modal for Floating Tasks or Notes Button */}
+      {quickPopup && (
+        <div
+          className="fixed inset-0 z-[850] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-md"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setQuickPopup(null);
+          }}
+        >
+          <div className="w-full max-w-2xl h-[75vh] max-h-[640px] rounded-[28px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-white/15 p-5 md:p-6 shadow-2xl flex flex-col gap-4 relative text-right text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`p-2 rounded-xl ${
+                    quickPopup === 'tasks'
+                      ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {quickPopup === 'tasks' ? <ListTodo size={20} /> : <StickyNote size={20} />}
+                </div>
+                <div>
+                  <h3 className="text-base font-black">
+                    {quickPopup === 'tasks' ? 'کارهای من' : 'یادداشت‌های شخصی'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {quickPopup === 'tasks'
+                      ? 'مدیریت کارها و اولویت‌های روزانه'
+                      : 'ثبت سریع یادداشت‌ها و نکات مهم'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickPopup(null)}
+                aria-label="بستن"
+                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-hidden">
+              {quickPopup === 'tasks' ? <TaskManager /> : <NotesWidget />}
+            </div>
+          </div>
         </div>
       )}
     </div>

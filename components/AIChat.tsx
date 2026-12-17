@@ -10,13 +10,24 @@ import {
   Loader2,
   MessageSquarePlus,
   Paperclip,
+  RefreshCw,
+  RotateCcw,
   Send,
+  Server,
   Sparkles,
   Trash2,
   User,
   X,
 } from 'lucide-react';
-import { getResilientApiUrl } from '../utils/resilientApi';
+import {
+  checkWorkerHealth,
+  DEFAULT_CLOUDFLARE_WORKER_URL,
+  getProxyUrl,
+  getResilientApiUrl,
+  getTargetBaseUrl,
+  setProxyUrl,
+  type WorkerHealthResult,
+} from '../utils/resilientApi';
 import SiteFavicon from './SiteFavicon';
 import { trackSiteVisit } from '../utils/frequentSites';
 
@@ -90,6 +101,10 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
   const [fileError, setFileError] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showWorkerConfig, setShowWorkerConfig] = useState(false);
+  const [workerUrlInput, setWorkerUrlInput] = useState<string>(() => getProxyUrl());
+  const [workerHealth, setWorkerHealth] = useState<WorkerHealthResult | null>(null);
+  const [checkingWorker, setCheckingWorker] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,6 +131,49 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [activeSession?.messages.length, loading]);
+
+  const verifyWorkerConnection = async (customUrl?: string) => {
+    setCheckingWorker(true);
+    try {
+      const targetUrl = (customUrl ?? workerUrlInput).trim() || DEFAULT_CLOUDFLARE_WORKER_URL;
+      const directResult = await checkWorkerHealth(targetUrl);
+      if (directResult.online) {
+        setWorkerHealth(directResult);
+        return directResult;
+      }
+      const serverRes = await fetch(
+        `/api/worker-status?url=${encodeURIComponent(targetUrl)}`,
+        { signal: AbortSignal.timeout(5000) }
+      ).catch(() => null);
+      if (serverRes && serverRes.ok) {
+        const serverJson = await serverRes.json().catch(() => null);
+        if (serverJson) {
+          setWorkerHealth(serverJson);
+          return serverJson as WorkerHealthResult;
+        }
+      }
+      setWorkerHealth(directResult);
+      return directResult;
+    } finally {
+      setCheckingWorker(false);
+    }
+  };
+
+  useEffect(() => {
+    verifyWorkerConnection(getProxyUrl()).catch(() => {});
+  }, []);
+
+  const handleSaveWorkerUrl = async () => {
+    const saved = setProxyUrl(workerUrlInput);
+    setWorkerUrlInput(saved);
+    await verifyWorkerConnection(saved);
+  };
+
+  const handleResetWorkerUrl = async () => {
+    const reset = setProxyUrl(DEFAULT_CLOUDFLARE_WORKER_URL);
+    setWorkerUrlInput(reset);
+    await verifyWorkerConnection(reset);
+  };
 
   const handleNewChat = () => {
     const fresh: ChatSession = {
@@ -230,23 +288,96 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
 
     setLoading(true);
 
-    try {
-      const response = await fetch(getResilientApiUrl('/api/chat'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: textToSend,
-          history: historySnapshot,
-          file: fileToSend ? fileToSend.base64 : null,
-          fileName: fileToSend ? fileToSend.name : null,
-          fileType: fileToSend ? fileToSend.type : null,
-          model: 'gemini',
-        }),
-      });
+    const activeWorkerUrl = getProxyUrl().replace(/\/$/, '');
+    const payload = {
+      message: textToSend,
+      history: historySnapshot,
+      file: fileToSend ? fileToSend.base64 : null,
+      fileName: fileToSend ? fileToSend.name : null,
+      fileType: fileToSend ? fileToSend.type : null,
+      model: 'gemini',
+      workerUrl: activeWorkerUrl,
+    };
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data?.text) {
-        throw new Error(data?.error || `پاسخی از سرور دریافت نشد (کد ${response.status})`);
+    try {
+      let data: any = null;
+      let serverAuthError = '';
+
+      // 1) Primary path: app server /api/chat -> Cloudflare Worker -> Gemini
+      try {
+        let chatEndpoint = '/api/chat';
+        try {
+          chatEndpoint = getResilientApiUrl('/api/chat');
+        } catch {
+          chatEndpoint = `${activeWorkerUrl}/api/chat`;
+        }
+
+        const response = await fetch(chatEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('application/json')) {
+          const json = await response.json().catch(() => null);
+          if (response.ok && json?.text) {
+            data = json;
+          } else if (json?.error) {
+            serverAuthError = json.error;
+          }
+        }
+      } catch {}
+
+      // 2) Failover A: Proxy backend /api/chat directly through Cloudflare Worker (x-target)
+      if (!data?.text && !serverAuthError && activeWorkerUrl) {
+        try {
+          const targetBase = getTargetBaseUrl();
+          const workerBackendRes = await fetch(`${activeWorkerUrl}/api/chat`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-target': targetBase,
+              'Target-URL': targetBase,
+              'x-upstream': targetBase,
+            },
+            body: JSON.stringify(payload),
+          });
+          const ct = (workerBackendRes.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('application/json')) {
+            const json = await workerBackendRes.json().catch(() => null);
+            if (workerBackendRes.ok && json?.text) {
+              data = json;
+            } else if (json?.error && !workerBackendRes.ok) {
+              serverAuthError = json.error;
+            }
+          }
+        } catch {}
+      }
+
+      // 3) Failover B: Standalone Worker AI endpoint (/cf-ai) when GEMINI_API_KEY is configured on Cloudflare
+      if (!data?.text && activeWorkerUrl) {
+        try {
+          const cfRes = await fetch(`${activeWorkerUrl}/cf-ai`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const ct = (cfRes.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('application/json')) {
+            const cfJson = await cfRes.json().catch(() => null);
+            if (cfRes.ok && cfJson?.text) {
+              data = cfJson;
+            }
+          }
+        } catch {}
+      }
+
+      if (!data?.text) {
+        throw new Error(
+          serverAuthError ||
+            'پاسخی از جمنای از طریق ورکر کلادفلر دریافت نشد. اتصال ورکر را در بخش «تنظیمات ورکر» بررسی کنید.'
+        );
       }
 
       const botMessage: ChatMessage = {
@@ -362,38 +493,136 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
       {/* Main Gemini Conversation Workspace */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top Bar */}
-        <div className="px-4 md:px-6 py-3.5 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="px-4 md:px-6 py-3.5 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src="/assets/images/hamyar_robot_mascot.jpg"
               alt="دستیار هوشمند جمنای"
               className="w-10 h-10 rounded-2xl object-cover shadow-sm shrink-0"
             />
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm md:text-base font-black text-[#172144] dark:text-white flex items-center gap-2">
                 <span>دستیار هوشمند همیارنت</span>
                 <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
                   Gemini
                 </span>
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                گفت‌وگوی فارسی، ترجمه و تحلیل تصاویر و اسناد متنی یا PDF
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>گفت‌وگوی فارسی، ترجمه و تحلیل تصاویر و اسناد</span>
+                <span className="text-slate-300 dark:text-slate-600">•</span>
+                <span className="inline-flex items-center gap-1.5 font-bold">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      checkingWorker
+                        ? 'bg-amber-400 animate-pulse'
+                        : workerHealth?.online
+                        ? 'bg-emerald-500'
+                        : 'bg-rose-500'
+                    }`}
+                  />
+                  <span
+                    className={
+                      checkingWorker
+                        ? 'text-amber-600 dark:text-amber-300'
+                        : workerHealth?.online
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }
+                  >
+                    {checkingWorker
+                      ? 'در حال بررسی ورکر کلادفلر...'
+                      : workerHealth?.online
+                      ? `متصل به ورکر کلادفلر${
+                          typeof workerHealth.latencyMs === 'number'
+                            ? ` (${workerHealth.latencyMs}ms)`
+                            : ''
+                        }`
+                      : 'خطا در اتصال ورکر کلادفلر'}
+                  </span>
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowWorkerConfig((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                showWorkerConfig
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-white'
+              }`}
+            >
+              <Server size={13} />
+              <span>تنظیمات ورکر</span>
+            </button>
             {onBackHome && (
               <button
                 type="button"
                 onClick={onBackHome}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-xs font-bold text-slate-700 dark:text-white cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-xs font-bold text-slate-700 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 بازگشت به خانه
               </button>
             )}
           </div>
         </div>
+
+        {/* Inline Cloudflare Worker Settings & Health Check Drawer */}
+        {showWorkerConfig && (
+          <div className="px-4 md:px-6 py-3 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/90 dark:bg-slate-950/50 space-y-2 shrink-0">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <label className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 shrink-0">
+                آدرس ورکر کلادفلر:
+              </label>
+              <input
+                type="url"
+                dir="ltr"
+                value={workerUrlInput}
+                onChange={(e) => setWorkerUrlInput(e.target.value)}
+                placeholder={DEFAULT_CLOUDFLARE_WORKER_URL}
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/15 text-xs font-mono text-slate-800 dark:text-white outline-none focus:border-indigo-500"
+              />
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleSaveWorkerUrl}
+                  disabled={checkingWorker}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RefreshCw size={12} className={checkingWorker ? 'animate-spin' : ''} />
+                  <span>ذخیره و تست</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetWorkerUrl}
+                  disabled={checkingWorker}
+                  className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  title="بازنشانی به آدرس پیش‌فرض ورکر"
+                >
+                  <RotateCcw size={12} />
+                  <span>پیش‌فرض</span>
+                </button>
+              </div>
+            </div>
+            {workerHealth && (
+              <p
+                className={`text-[11px] font-bold ${
+                  workerHealth.online
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {workerHealth.online
+                  ? `ورکر فعال است (${workerHealth.service || 'Cloudflare Worker'}${
+                      workerHealth.version ? ` v${workerHealth.version}` : ''
+                    }) — زمان پاسخ: ${workerHealth.latencyMs ?? 0} میلی‌ثانیه`
+                  : `عدم دسترسی به ورکر: ${workerHealth.error || 'خطای شبکه'}`}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Messages Area */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">

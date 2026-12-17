@@ -11,18 +11,78 @@ let cachedUseProxy: boolean | null = null;
 let cachedProxyFormat: 'origin-replacement' | 'path-appended' | null = null;
 let activeCheckPromise: Promise<boolean> | null = null;
 
+export const DEFAULT_CLOUDFLARE_WORKER_URL =
+  'https://gemini-iran-proxy.kosardezgraphic.workers.dev/';
+
 /**
- * Retrieves the proxy URL from environment variables or local storage
+ * Retrieves the Cloudflare Worker proxy URL from local override, env, or default worker URL
  */
 export const getProxyUrl = (): string => {
-  let proxy = "";
+  let localOverride = '';
   try {
-    proxy = (import.meta as any).env?.VITE_GEMINI_PROXY_URL || "";
-  } catch (e) {}
-  if (!proxy) {
-    proxy = localStorage.getItem('GEMINI_PROXY_URL_LOCAL') || "";
+    if (typeof window !== 'undefined') {
+      localOverride = localStorage.getItem('GEMINI_PROXY_URL_LOCAL') || '';
+    }
+  } catch {}
+  if (localOverride.trim()) return localOverride.trim();
+
+  let envProxy = '';
+  try {
+    envProxy = (import.meta as any).env?.VITE_GEMINI_PROXY_URL || '';
+  } catch {}
+  if (envProxy.trim()) return envProxy.trim();
+
+  return DEFAULT_CLOUDFLARE_WORKER_URL;
+};
+
+export const setProxyUrl = (url: string): string => {
+  const cleaned = url.trim();
+  if (!cleaned) {
+    localStorage.removeItem('GEMINI_PROXY_URL_LOCAL');
+    return getProxyUrl();
   }
-  return proxy.trim();
+  const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+  localStorage.setItem('GEMINI_PROXY_URL_LOCAL', normalized);
+  return normalized;
+};
+
+export interface WorkerHealthResult {
+  online: boolean;
+  workerUrl: string;
+  service?: string;
+  version?: string;
+  latencyMs?: number;
+  error?: string;
+}
+
+export const checkWorkerHealth = async (customUrl?: string): Promise<WorkerHealthResult> => {
+  const raw = (customUrl || getProxyUrl()).trim().replace(/\/$/, '');
+  const started = Date.now();
+  try {
+    const res = await fetch(`${raw}/`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(5000),
+    });
+    const latencyMs = Date.now() - started;
+    if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      return {
+        online: json?.status === 'online' || res.status === 200,
+        workerUrl: raw,
+        service: json?.service || 'Cloudflare Worker',
+        version: json?.version || '',
+        latencyMs,
+      };
+    }
+    return { online: false, workerUrl: raw, latencyMs, error: `HTTP ${res.status}` };
+  } catch (err: any) {
+    return {
+      online: false,
+      workerUrl: raw,
+      latencyMs: Date.now() - started,
+      error: err?.message || 'خطا در اتصال به ورکر',
+    };
+  }
 };
 
 /**
