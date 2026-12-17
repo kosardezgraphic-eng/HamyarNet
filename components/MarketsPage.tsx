@@ -44,6 +44,57 @@ interface HistoryPoint {
 
 type FilterCategory = 'all' | 'currency' | 'gold_coin' | 'crypto' | 'bourse_index' | 'commodity';
 
+
+type AssetVisual = { glyph: string; tone: string };
+
+const getAssetVisual = (item: MarketTickerItem): AssetVisual => {
+  const identity = `${item.symbol || ''} ${item.name_fa || ''} ${item.name_en || ''}`.toLowerCase();
+  const category = (item.category || '').toLowerCase();
+
+  if (/btc|bitcoin|بیت.?کوین/.test(identity)) return { glyph: '₿', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' };
+  if (/eth|ethereum|اتریوم/.test(identity)) return { glyph: '◆', tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-400' };
+  if (/usdt|tether|تتر/.test(identity)) return { glyph: '₮', tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' };
+  if (/bnb|بایننس/.test(identity)) return { glyph: '⬡', tone: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400' };
+  if (/sol|solana|سولانا/.test(identity)) return { glyph: '◎', tone: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400' };
+  if (/xrp|ریپل/.test(identity)) return { glyph: '✕', tone: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' };
+
+  if (/usd|dollar|دلار/.test(identity)) return { glyph: '🇺🇸', tone: 'bg-slate-500/10' };
+  if (/eur|euro|یورو/.test(identity)) return { glyph: '🇪🇺', tone: 'bg-blue-500/10' };
+  if (/gbp|pound|پوند/.test(identity)) return { glyph: '🇬🇧', tone: 'bg-blue-500/10' };
+  if (/aed|درهم/.test(identity)) return { glyph: '🇦🇪', tone: 'bg-emerald-500/10' };
+  if (/try|لیر/.test(identity)) return { glyph: '🇹🇷', tone: 'bg-rose-500/10' };
+  if (/cny|yuan|یوان/.test(identity)) return { glyph: '🇨🇳', tone: 'bg-red-500/10' };
+  if (/jpy|yen|ین ژاپن/.test(identity)) return { glyph: '🇯🇵', tone: 'bg-rose-500/10' };
+  if (/cad|دلار کانادا/.test(identity)) return { glyph: '🇨🇦', tone: 'bg-rose-500/10' };
+  if (/aud|دلار استرالیا/.test(identity)) return { glyph: '🇦🇺', tone: 'bg-blue-500/10' };
+  if (/chf|فرانک سوئیس/.test(identity)) return { glyph: '🇨🇭', tone: 'bg-rose-500/10' };
+  if (/irr|irt|ریال|تومان ایران/.test(identity)) return { glyph: '🇮🇷', tone: 'bg-emerald-500/10' };
+
+  if (/coin|سکه|emami|بهار آزادی/.test(identity) || category === 'coin') return { glyph: '🪙', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' };
+  if (/gold|طلا|گرم/.test(identity) || category === 'gold' || category === 'precious_metal') return { glyph: '🥇', tone: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400' };
+  if (/silver|نقره/.test(identity)) return { glyph: '🥈', tone: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' };
+  if (/oil|نفت|گاز/.test(identity) || category === 'energy') return { glyph: '🛢️', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
+  if (/copper|مس/.test(identity)) return { glyph: '🟠', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
+  if (category === 'crypto') return { glyph: '₿', tone: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' };
+  if (category === 'index' || /index|شاخص|بورس/.test(identity)) return { glyph: '📈', tone: 'bg-sky-500/15 text-sky-600 dark:text-sky-400' };
+  if (category === 'commodity') return { glyph: '⚒️', tone: 'bg-orange-500/15 text-orange-600 dark:text-orange-400' };
+  if (category === 'currency') return { glyph: '💱', tone: 'bg-blue-500/15 text-blue-600 dark:text-blue-400' };
+  return { glyph: '◈', tone: 'bg-slate-500/10 text-slate-600 dark:text-slate-300' };
+};
+
+const AssetIcon: React.FC<{ item: MarketTickerItem; size?: 'sm' | 'md' }> = ({ item, size = 'md' }) => {
+  const visual = getAssetVisual(item);
+  return (
+    <span
+      aria-label={item.name_fa || item.name_en}
+      title={item.name_fa || item.name_en}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl ${visual.tone} ${size === 'sm' ? 'w-8 h-8 text-base' : 'w-10 h-10 text-xl'}`}
+    >
+      {visual.glyph}
+    </span>
+  );
+};
+
 const MARKET_CACHE_KEY = 'hamyarnet_iran_market_cache_v1';
 
 const CATEGORY_TABS: { id: FilterCategory; label: string; Icon: React.FC<any> }[] = [
@@ -378,9 +429,12 @@ export const MarketsPage: React.FC = () => {
               className="text-right p-4 rounded-2xl bg-white/90 hover:bg-white dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 shadow-sm hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col gap-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300 truncate">
-                  {item.name_fa || item.name_en}
-                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <AssetIcon item={item} size="sm" />
+                  <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300 truncate">
+                    {item.name_fa || item.name_en}
+                  </span>
+                </div>
                 {renderChangeIndicator(item.change_pct)}
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -464,11 +518,16 @@ export const MarketsPage: React.FC = () => {
                   className="hover:bg-indigo-50/60 dark:hover:bg-white/5 transition-colors cursor-pointer"
                 >
                   <td className="py-3 px-4">
-                    <div className="font-extrabold text-[#172144] dark:text-white">
-                      {item.name_fa || item.name_en}
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-mono">
-                      {item.symbol}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AssetIcon item={item} size="sm" />
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-[#172144] dark:text-white truncate">
+                          {item.name_fa || item.name_en}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          {item.symbol}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td className="py-3 px-4 font-black text-[#172144] dark:text-white tabular-nums whitespace-nowrap">
@@ -513,11 +572,14 @@ export const MarketsPage: React.FC = () => {
               <X size={18} />
             </button>
 
-            <div>
-              <h3 className="text-base font-black">{selectedSymbol.name_fa || selectedSymbol.name_en}</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                {selectedSymbol.symbol} · {selectedSymbol.timestamp_jalali ? toPersianDigits(selectedSymbol.timestamp_jalali) : 'به‌روز'}
-              </p>
+            <div className="flex items-center gap-3 pl-8">
+              <AssetIcon item={selectedSymbol} />
+              <div className="min-w-0">
+                <h3 className="text-base font-black">{selectedSymbol.name_fa || selectedSymbol.name_en}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                  {selectedSymbol.symbol} · {selectedSymbol.timestamp_jalali ? toPersianDigits(selectedSymbol.timestamp_jalali) : 'به‌روز'}
+                </p>
+              </div>
             </div>
 
             <div className="flex items-baseline justify-between p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
