@@ -50,7 +50,7 @@ const RSS_FEEDS: FeedSource[] = [
 
 const cleanFeedText = (value: string): string => {
   const doc = new DOMParser().parseFromString(value || '', 'text/html');
-  return (doc.body.textContent || '').replace(/\\s+/g, ' ').trim();
+  return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
 };
 
 const firstTagText = (node: Element, names: string[]): string => {
@@ -69,7 +69,7 @@ const firstImageUrl = (node: Element, description: string): string | undefined =
     node.getElementsByTagName('image')[0]?.textContent,
   ];
   for (const candidate of candidates) {
-    if (candidate && /^https?:\\/\\//i.test(candidate.trim())) return candidate.trim();
+    if (candidate && /^https?:\/\//i.test(candidate.trim())) return candidate.trim();
   }
   const html = new DOMParser().parseFromString(description || '', 'text/html');
   const image = html.querySelector('img');
