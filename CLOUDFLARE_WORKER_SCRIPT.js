@@ -215,7 +215,7 @@ export default {
         return "سیاسی";
       };
       const parseFeed = (xml, source) => {
-        const entries = [...String(xml).matchAll(/<(item|entry)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>/gi)];
+        const entries = [...String(xml).matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)];
         return entries.slice(0, 25).map((match) => {
           const item = match[2];
           const title = decodeXml(tagValue(item, "title"));
