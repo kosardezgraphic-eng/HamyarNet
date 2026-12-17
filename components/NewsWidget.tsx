@@ -7,7 +7,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { getResilientApiUrl, safeFetch } from '../utils/resilientApi';
+import { DEFAULT_CLOUDFLARE_WORKER_URL } from '../utils/resilientApi';
 import { toPersianDigits } from '../utils/jalali';
 import SiteFavicon from './SiteFavicon';
 
@@ -131,10 +131,10 @@ export default function NewsWidget() {
   const [selectedTopic, setSelectedTopic] = useState<string>('همه');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [updatedAt, setUpdatedAt] = useState<string>('');
+  const [feedError, setFeedError] = useState<string>('');
 
   const loadIranNews = async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true);
-    else setLoading(true);
 
     if (!forceRefresh) {
       try {
@@ -153,9 +153,10 @@ export default function NewsWidget() {
     }
 
     try {
-      const endpoint = forceRefresh ? '/api/iran-news?refresh=1' : '/api/iran-news';
-      const response = await safeFetch(getResilientApiUrl(endpoint));
-      if (response.ok) {
+      const endpoint = `${DEFAULT_CLOUDFLARE_WORKER_URL.replace(/\/$/, '')}/api/iran-news${forceRefresh ? '?refresh=1' : ''}`;
+      const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error(`RSS HTTP ${response.status}`);
+      {
         const data = await response.json();
         const nextArticles: IranNewsArticle[] = Array.isArray(data)
           ? data
@@ -164,15 +165,20 @@ export default function NewsWidget() {
           : [];
 
         if (nextArticles.length > 0) {
+          setFeedError('');
           setArticles(nextArticles);
           if (Array.isArray(data?.sources)) setSources(data.sources);
           if (data?.updatedAt) setUpdatedAt(data.updatedAt);
           try {
             localStorage.setItem(CACHE_KEY, JSON.stringify(data));
           } catch {}
+        } else {
+          setFeedError('در حال حاضر از فیدهای خبری پاسخی دریافت نشد. اتصال ورکر و دسترسی به RSS خبرگزاری‌ها را بررسی کنید.');
         }
       }
-    } catch {}
+    } catch (error) {
+      setFeedError('دریافت فیدهای خبری ناموفق بود. اتصال اینترنت یا انتشار نسخه جدید Cloudflare Worker را بررسی کنید.');
+    }
 
     setLoading(false);
     setRefreshing(false);
@@ -180,6 +186,8 @@ export default function NewsWidget() {
 
   useEffect(() => {
     loadIranNews(false);
+    const timer = window.setInterval(() => loadIranNews(false), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const filteredArticles = useMemo(() => {
@@ -347,7 +355,7 @@ export default function NewsWidget() {
         {filteredArticles.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-slate-500 dark:text-slate-400 gap-2.5">
             <Newspaper size={32} className="opacity-50" />
-            <p className="text-sm font-bold">خبری با این فیلتر پیدا نشد.</p>
+            <p className="text-sm font-bold">{feedError || 'خبری با این فیلتر پیدا نشد.'}</p>
             <button
               type="button"
               onClick={() => {
