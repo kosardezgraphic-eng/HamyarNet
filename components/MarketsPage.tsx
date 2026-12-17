@@ -45,7 +45,7 @@ interface HistoryPoint {
 type FilterCategory = 'all' | 'currency' | 'gold_coin' | 'crypto' | 'bourse_index' | 'commodity';
 
 
-type AssetVisual = { glyph: string; tone: string };
+type AssetVisual = { glyph: string; tone: string; flagCode?: string };
 
 const getAssetVisual = (item: MarketTickerItem): AssetVisual => {
   const identity = `${item.symbol || ''} ${item.name_fa || ''} ${item.name_en || ''}`.toLowerCase();
@@ -58,17 +58,17 @@ const getAssetVisual = (item: MarketTickerItem): AssetVisual => {
   if (/sol|solana|سولانا/.test(identity)) return { glyph: '◎', tone: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400' };
   if (/xrp|ریپل/.test(identity)) return { glyph: '✕', tone: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' };
 
-  if (/usd|dollar|دلار/.test(identity)) return { glyph: '🇺🇸', tone: 'bg-slate-500/10' };
-  if (/eur|euro|یورو/.test(identity)) return { glyph: '🇪🇺', tone: 'bg-blue-500/10' };
-  if (/gbp|pound|پوند/.test(identity)) return { glyph: '🇬🇧', tone: 'bg-blue-500/10' };
-  if (/aed|درهم/.test(identity)) return { glyph: '🇦🇪', tone: 'bg-emerald-500/10' };
-  if (/try|لیر/.test(identity)) return { glyph: '🇹🇷', tone: 'bg-rose-500/10' };
-  if (/cny|yuan|یوان/.test(identity)) return { glyph: '🇨🇳', tone: 'bg-red-500/10' };
-  if (/jpy|yen|ین ژاپن/.test(identity)) return { glyph: '🇯🇵', tone: 'bg-rose-500/10' };
-  if (/cad|دلار کانادا/.test(identity)) return { glyph: '🇨🇦', tone: 'bg-rose-500/10' };
-  if (/aud|دلار استرالیا/.test(identity)) return { glyph: '🇦🇺', tone: 'bg-blue-500/10' };
-  if (/chf|فرانک سوئیس/.test(identity)) return { glyph: '🇨🇭', tone: 'bg-rose-500/10' };
-  if (/irr|irt|ریال|تومان ایران/.test(identity)) return { glyph: '🇮🇷', tone: 'bg-emerald-500/10' };
+  if (/usd|dollar|دلار/.test(identity)) return { glyph: '', flagCode: 'us', tone: 'bg-slate-500/10' };
+  if (/eur|euro|یورو/.test(identity)) return { glyph: '', flagCode: 'eu', tone: 'bg-blue-500/10' };
+  if (/gbp|pound|پوند/.test(identity)) return { glyph: '', flagCode: 'gb', tone: 'bg-blue-500/10' };
+  if (/aed|درهم/.test(identity)) return { glyph: '', flagCode: 'ae', tone: 'bg-emerald-500/10' };
+  if (/try|لیر/.test(identity)) return { glyph: '', flagCode: 'tr', tone: 'bg-rose-500/10' };
+  if (/cny|yuan|یوان/.test(identity)) return { glyph: '', flagCode: 'cn', tone: 'bg-red-500/10' };
+  if (/jpy|yen|ین ژاپن/.test(identity)) return { glyph: '', flagCode: 'jp', tone: 'bg-rose-500/10' };
+  if (/cad|دلار کانادا/.test(identity)) return { glyph: '', flagCode: 'ca', tone: 'bg-rose-500/10' };
+  if (/aud|دلار استرالیا/.test(identity)) return { glyph: '', flagCode: 'au', tone: 'bg-blue-500/10' };
+  if (/chf|فرانک سوئیس/.test(identity)) return { glyph: '', flagCode: 'ch', tone: 'bg-rose-500/10' };
+  if (/irr|irt|ریال|تومان ایران/.test(identity)) return { glyph: '', flagCode: 'ir', tone: 'bg-emerald-500/10' };
 
   if (/coin|سکه|emami|بهار آزادی/.test(identity) || category === 'coin') return { glyph: '🪙', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' };
   if (/gold|طلا|گرم/.test(identity) || category === 'gold' || category === 'precious_metal') return { glyph: '🥇', tone: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400' };
@@ -90,8 +90,16 @@ const AssetIcon: React.FC<{ item: MarketTickerItem; size?: 'sm' | 'md' }> = ({ i
       title={item.name_fa || item.name_en}
       className={`inline-flex shrink-0 items-center justify-center rounded-xl ${visual.tone} ${size === 'sm' ? 'w-8 h-8 text-base' : 'w-10 h-10 text-xl'}`}
     >
-      {visual.glyph}
-    </span>
+      {visual.flagCode ? (
+        <img
+          src={`https://flagcdn.com/w80/${visual.flagCode}.png`}
+          srcSet={`https://flagcdn.com/w160/${visual.flagCode}.png 2x`}
+          alt=""
+          aria-hidden="true"
+          className="w-6 h-4 object-cover rounded-[3px] shadow-sm"
+          loading="lazy"
+        />
+      ) : visual.glyph}
   );
 };
 
