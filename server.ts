@@ -1917,7 +1917,11 @@ async function startServer() {
   if (process.env.NODE_ENV !== "production") {
     console.log("Starting development mode with Vite middleware...");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      // This app is hosted behind a preview reverse proxy that does not forward
+      // Vite's HMR WebSocket upgrade. Disable HMR in middleware mode so a failed
+      // development-only socket cannot produce unhandled rejections in the UI.
+      // The app still serves normally; restart/reload the preview to see code changes.
+      server: { middlewareMode: true, hmr: false },
       appType: "spa",
     });
     app.use(vite.middlewares);
