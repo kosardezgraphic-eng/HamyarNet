@@ -96,7 +96,7 @@ if (typeof window !== 'undefined') {
       value: async function (input: RequestInfo | URL, init?: RequestInit) {
         let urlStr = typeof input === 'string' ? input : (input as any).url || '';
         if (urlStr.includes('generativelanguage.googleapis.com')) {
-          const proxyUrl = getProxyUrl().replace(/\\/$/, '');
+          const proxyUrl = getProxyUrl().replace(/\/$/, '');
           const urlObj = new URL(urlStr);
           const headers = new Headers(init?.headers || {});
           headers.set('x-target', urlObj.origin);
