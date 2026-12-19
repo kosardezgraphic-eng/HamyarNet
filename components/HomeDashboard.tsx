@@ -3,9 +3,12 @@ import {
   BookmarkPlus,
   CalendarDays,
   ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
   Flame,
+  Folder,
+  FolderPlus,
   Globe,
   History,
   ListTodo,
@@ -24,6 +27,7 @@ import SiteFavicon from './SiteFavicon';
 import JalaliCalendar from './JalaliCalendar';
 import TaskManager from './TaskManager';
 import NotesWidget from './NotesWidget';
+import PopularModalWidgets from './PopularModalWidgets';
 import { toJalali, toPersianDigits } from '../utils/jalali';
 import {
   FrequentSiteEntry,
@@ -32,12 +36,21 @@ import {
   trackSiteVisit,
 } from '../utils/frequentSites';
 import { GoogleGLogo, GoogleLensLogo } from './BrandIcons';
-
-export interface PersonalQuickBookmark {
-  id: string;
-  title: string;
-  url: string;
-}
+import type { Bookmark } from '../types';
+import {
+  addQuickBookmark,
+  addQuickFolder,
+  BOOKMARKS_UPDATED_EVENT,
+  getFolderDirectCount,
+  getHomeBookmarks,
+  isDescendantFolder,
+  loadUnifiedBookmarks,
+  moveBookmarkToFolder,
+  recordBookmarkClick,
+  removeBookmarkCascade,
+  reorderBookmarksInFolder,
+  reorderHomeBookmarks,
+} from '../utils/bookmarksStore';
 
 export interface FeaturedNewsItem {
   title: string;
@@ -46,43 +59,62 @@ export interface FeaturedNewsItem {
   pubDate?: string;
 }
 
-const BOOKMARK_STORAGE_KEY = 'hamyarnet_personal_bookmarks_v1';
 const SEARCH_HISTORY_KEY = 'search_history';
-
-const DEFAULT_PERSONAL_BOOKMARKS: PersonalQuickBookmark[] = [
-  { id: 'def-blog', title: 'ویرگول', url: 'https://virgool.io' },
-  { id: 'def-panel', title: 'دولت من', url: 'https://my.gov.ir' },
-  { id: 'def-shop', title: 'دیجی‌کالا', url: 'https://www.digikala.com' },
-];
-
-const readBookmarks = (): PersonalQuickBookmark[] => {
-  try {
-    const saved = localStorage.getItem(BOOKMARK_STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {}
-  return DEFAULT_PERSONAL_BOOKMARKS;
-};
 
 interface HomeDashboardProps {
   onOpenSites: () => void;
+  onOpenMarketsTab?: () => void;
   onOpenAIHub: () => void;
   onOpenAIChat: () => void;
   onOpenNewsTab: () => void;
   onOpenLens: () => void;
 }
 
-const POPULAR_SITES = [
-  { id: 'news', title: 'خبرها', url: 'https://www.khabaronline.ir', isNewsAction: true },
-  { id: 'balad', title: 'بلد', url: 'https://balad.ir' },
-  { id: 'tapsi', title: 'تپسی', url: 'https://tapsi.ir' },
-  { id: 'snapp', title: 'اسنپ', url: 'https://snapp.ir' },
-  { id: 'aparat', title: 'آپارات', url: 'https://www.aparat.com' },
-  { id: 'divar', title: 'دیوار', url: 'https://divar.ir' },
-  { id: 'torob', title: 'ترب', url: 'https://torob.com' },
-  { id: 'digikala', title: 'دیجی‌کالا', url: 'https://www.digikala.com' },
+type PopularSiteCategory = 'خدمات و خرید' | 'خبری و رسانه' | 'نقشه و سفر' | 'ابزار و کاربردی';
+
+interface PopularSiteItem {
+  id: string;
+  title: string;
+  url: string;
+  category: PopularSiteCategory;
+  isNewsAction?: boolean;
+}
+
+const POPULAR_CATEGORIES: ('همه' | PopularSiteCategory)[] = [
+  'همه',
+  'خدمات و خرید',
+  'خبری و رسانه',
+  'نقشه و سفر',
+  'ابزار و کاربردی',
+];
+
+const POPULAR_SITES: PopularSiteItem[] = [
+  // First 4 shown on Home card
+  { id: 'news', title: 'خبرها', url: 'https://www.khabaronline.ir', category: 'خبری و رسانه', isNewsAction: true },
+  { id: 'digikala', title: 'دیجی‌کالا', url: 'https://www.digikala.com', category: 'خدمات و خرید' },
+  { id: 'aparat', title: 'آپارات', url: 'https://www.aparat.com', category: 'خبری و رسانه' },
+  { id: 'snapp', title: 'اسنپ', url: 'https://snapp.ir', category: 'نقشه و سفر' },
+  // Additional popular sites shown in the "مشاهده همه" popup
+  { id: 'divar', title: 'دیوار', url: 'https://divar.ir', category: 'خدمات و خرید' },
+  { id: 'torob', title: 'ترب', url: 'https://torob.com', category: 'خدمات و خرید' },
+  { id: 'sheypoor', title: 'شیپور', url: 'https://www.sheypoor.com', category: 'خدمات و خرید' },
+  { id: 'basalam', title: 'باسلام', url: 'https://basalam.com', category: 'خدمات و خرید' },
+  { id: 'balad', title: 'بلد', url: 'https://balad.ir', category: 'نقشه و سفر' },
+  { id: 'tapsi', title: 'تپسی', url: 'https://tapsi.ir', category: 'نقشه و سفر' },
+  { id: 'neshan', title: 'نشان', url: 'https://neshan.org', category: 'نقشه و سفر' },
+  { id: 'alibaba', title: 'علی‌بابا', url: 'https://www.alibaba.ir', category: 'نقشه و سفر' },
+  { id: 'isna', title: 'ایسنا', url: 'https://www.isna.ir', category: 'خبری و رسانه' },
+  { id: 'filimo', title: 'فیلیمو', url: 'https://www.filimo.com', category: 'خبری و رسانه' },
+  { id: 'youtube', title: 'یوتیوب', url: 'https://www.youtube.com', category: 'خبری و رسانه' },
+  { id: 'virgool', title: 'ویرگول', url: 'https://virgool.io', category: 'خبری و رسانه' },
+  { id: 'timeir', title: 'تایم آی‌آر', url: 'https://www.time.ir', category: 'ابزار و کاربردی' },
+  { id: 'translate', title: 'مترجم گوگل', url: 'https://translate.google.com', category: 'ابزار و کاربردی' },
+  { id: 'soft98', title: 'سافت۹۸', url: 'https://soft98.ir', category: 'ابزار و کاربردی' },
+  { id: 'mygov', title: 'دولت من', url: 'https://my.gov.ir', category: 'ابزار و کاربردی' },
+  { id: 'post', title: 'رهگیری پست', url: 'https://tracking.post.ir', category: 'ابزار و کاربردی' },
+  { id: 'jobinja', title: 'جابینجا', url: 'https://jobinja.ir', category: 'خدمات و خرید' },
+  { id: 'snappfood', title: 'اسنپ‌فود', url: 'https://snappfood.ir', category: 'خدمات و خرید' },
+  { id: 'ilovepdf', title: 'iLovePDF', url: 'https://www.ilovepdf.com', category: 'ابزار و کاربردی' },
 ];
 
 const AI_ASSISTANTS = [
@@ -114,16 +146,36 @@ const readNotesCount = (): number => {
 
 const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onOpenSites,
+  onOpenMarketsTab,
   onOpenAIHub,
   onOpenAIChat,
   onOpenNewsTab,
   onOpenLens,
 }) => {
   const [now, setNow] = useState(new Date());
-  const [bookmarks, setBookmarks] = useState<PersonalQuickBookmark[]>(readBookmarks);
+  const [allBookmarks, setAllBookmarks] = useState<Bookmark[]>(loadUnifiedBookmarks);
   const [showAdd, setShowAdd] = useState(false);
+  const [addType, setAddType] = useState<'link' | 'folder'>('link');
+  const [addTargetFolderId, setAddTargetFolderId] = useState<string | null>(null);
   const [bmTitle, setBmTitle] = useState('');
   const [bmUrl, setBmUrl] = useState('');
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<Bookmark | null>(null);
+  const [dragState, setDragState] = useState<{
+    scope: 'home' | 'folder';
+    itemId: string;
+  } | null>(null);
+  const [dropHint, setDropHint] = useState<{
+    targetId: string;
+    mode: 'before' | 'after' | 'inside';
+  } | null>(null);
+  const [moveOutHover, setMoveOutHover] = useState(false);
+  const dragEndedAtRef = useRef(0);
+
+  // Popular Sites popup state
+  const [showAllPopular, setShowAllPopular] = useState(false);
+  const [popularSearch, setPopularSearch] = useState('');
+  const [popularCategory, setPopularCategory] = useState<'همه' | PopularSiteCategory>('همه');
 
   // Bento Card 3-Tab state (Calendar default | Tasks | Notes) & floating corner round quick drawers
   const [widgetTab, setWidgetTab] = useState<'calendar' | 'tasks' | 'notes'>('calendar');
@@ -170,13 +222,16 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   }, []);
 
   useEffect(() => {
+    const syncBookmarks = () => setAllBookmarks(loadUnifiedBookmarks());
     const syncCounts = () => {
       setPendingTasksCount(readPendingTasksCount());
       setNotesCount(readNotesCount());
     };
+    window.addEventListener(BOOKMARKS_UPDATED_EVENT, syncBookmarks);
     window.addEventListener('tasks_updated', syncCounts);
     window.addEventListener('notes_updated', syncCounts);
     return () => {
+      window.removeEventListener(BOOKMARKS_UPDATED_EVENT, syncBookmarks);
       window.removeEventListener('tasks_updated', syncCounts);
       window.removeEventListener('notes_updated', syncCounts);
     };
@@ -225,33 +280,166 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const hours = toPersianDigits(String(now.getHours()).padStart(2, '0'));
   const minutes = toPersianDigits(String(now.getMinutes()).padStart(2, '0'));
 
-  const saveBookmarks = (next: PersonalQuickBookmark[]) => {
-    setBookmarks(next);
-    localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
+  const homeBookmarks = useMemo(() => getHomeBookmarks(allBookmarks, 8), [allBookmarks]);
+  const totalLinkBookmarksCount = useMemo(
+    () => allBookmarks.filter((b) => b.type === 'link' && Boolean(b.url)).length,
+    [allBookmarks]
+  );
+  const allFolders = useMemo(
+    () => allBookmarks.filter((b) => b.type === 'folder'),
+    [allBookmarks]
+  );
+  const activeFolder = useMemo(
+    () => (activeFolderId ? allBookmarks.find((b) => b.id === activeFolderId && b.type === 'folder') || null : null),
+    [allBookmarks, activeFolderId]
+  );
+  const activeFolderItems = useMemo(() => {
+    if (!activeFolderId) return [];
+    const children = allBookmarks.filter((b) => b.parentId === activeFolderId);
+    return [
+      ...children.filter((b) => b.type === 'folder'),
+      ...children.filter((b) => b.type === 'link'),
+    ];
+  }, [allBookmarks, activeFolderId]);
+
+  const filteredPopularSites = useMemo(() => {
+    const q = popularSearch.trim().toLowerCase();
+    return POPULAR_SITES.filter((site) => {
+      if (popularCategory !== 'همه' && site.category !== popularCategory) return false;
+      if (q && !site.title.toLowerCase().includes(q) && !site.url.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [popularCategory, popularSearch]);
+
+  const openAddModal = (type: 'link' | 'folder' = 'link', targetFolderId: string | null = null) => {
+    setAddType(type);
+    setAddTargetFolderId(targetFolderId);
+    setBmTitle('');
+    setBmUrl('');
+    setShowAdd(true);
   };
 
   const handleAddBookmark = (e: React.FormEvent) => {
     e.preventDefault();
-    let normalized = bmUrl.trim();
-    if (!normalized || !bmTitle.trim()) return;
-    if (!/^https?:\/\//i.test(normalized)) normalized = 'https://' + normalized;
+    if (!bmTitle.trim()) return;
     try {
-      const parsed = new URL(normalized);
-      saveBookmarks([
-        { id: 'bm-' + Date.now(), title: bmTitle.trim(), url: parsed.href },
-        ...bookmarks,
-      ]);
+      if (addType === 'folder') {
+        const next = addQuickFolder(bmTitle, addTargetFolderId);
+        setAllBookmarks(next);
+      } else {
+        if (!bmUrl.trim()) return;
+        const next = addQuickBookmark(bmTitle, bmUrl, addTargetFolderId);
+        setAllBookmarks(next);
+      }
       setBmTitle('');
       setBmUrl('');
       setShowAdd(false);
     } catch {}
   };
 
-  const handleDeleteBookmark = (id: string, e: React.MouseEvent) => {
+  const handleDeleteBookmark = (item: Bookmark, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const next = bookmarks.filter((b) => b.id !== id);
-    saveBookmarks(next);
+    if (item.type === 'folder') {
+      setConfirmDeleteFolder(item);
+      return;
+    }
+    const next = removeBookmarkCascade(item.id);
+    setAllBookmarks(next);
+  };
+
+  const handleConfirmDeleteFolder = () => {
+    if (!confirmDeleteFolder) return;
+    const deletedId = confirmDeleteFolder.id;
+    const next = removeBookmarkCascade(deletedId);
+    setAllBookmarks(next);
+    if (activeFolderId === deletedId) setActiveFolderId(null);
+    setConfirmDeleteFolder(null);
+  };
+
+  const resetDrag = () => {
+    dragEndedAtRef.current = Date.now();
+    setDragState(null);
+    setDropHint(null);
+    setMoveOutHover(false);
+  };
+
+  const shouldIgnoreClickAfterDrag = () => Date.now() - dragEndedAtRef.current < 160;
+
+  const computeDropMode = (
+    e: React.DragEvent,
+    target: Bookmark,
+    sourceId: string
+  ): 'before' | 'after' | 'inside' => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+    if (target.type === 'folder') {
+      const source = allBookmarks.find((b) => b.id === sourceId);
+      const canDropInside =
+        sourceId !== target.id &&
+        !(source?.type === 'folder' && isDescendantFolder(allBookmarks, target.id, sourceId));
+      if (canDropInside && relX >= 0.2 && relX <= 0.8) {
+        return 'inside';
+      }
+    }
+    // RTL grid: right edge (> 0.5) inserts before target, left edge inserts after target
+    return relX > 0.5 ? 'before' : 'after';
+  };
+
+  const handleTileDragStart = (
+    e: React.DragEvent,
+    scope: 'home' | 'folder',
+    itemId: string
+  ) => {
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', itemId);
+    } catch {}
+    setDragState({ scope, itemId });
+  };
+
+  const handleTileDragOver = (
+    e: React.DragEvent,
+    scope: 'home' | 'folder',
+    target: Bookmark
+  ) => {
+    if (!dragState || dragState.scope !== scope || dragState.itemId === target.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const mode = computeDropMode(e, target, dragState.itemId);
+    if (!dropHint || dropHint.targetId !== target.id || dropHint.mode !== mode) {
+      setDropHint({ targetId: target.id, mode });
+    }
+  };
+
+  const handleTileDrop = (
+    e: React.DragEvent,
+    scope: 'home' | 'folder',
+    target: Bookmark
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceId = dragState?.scope === scope ? dragState.itemId : null;
+    if (!sourceId || sourceId === target.id) {
+      resetDrag();
+      return;
+    }
+    const mode = computeDropMode(e, target, sourceId);
+    if (mode === 'inside' && target.type === 'folder') {
+      setAllBookmarks(moveBookmarkToFolder(sourceId, target.id));
+    } else if (scope === 'home') {
+      const visibleIds = homeBookmarks.map((b) => b.id);
+      setAllBookmarks(
+        reorderHomeBookmarks(visibleIds, sourceId, target.id, mode === 'after')
+      );
+    } else if (activeFolderId) {
+      setAllBookmarks(
+        reorderBookmarksInFolder(activeFolderId, sourceId, target.id, mode === 'after')
+      );
+    }
+    resetDrag();
   };
 
   const executeSearch = (rawQuery?: string) => {
@@ -330,26 +518,26 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
       : matchingFrequentSites.length > 0 || suggestions.length > 0;
 
   return (
-    <div className="w-full max-w-[1260px] mx-auto flex flex-col items-center justify-between gap-3.5 md:gap-4" dir="rtl">
+    <div className="w-full max-w-[1260px] mx-auto flex flex-col items-center justify-between gap-2.5 md:gap-3" dir="rtl">
       {/* Centered Hero Stack: Date + Clock + Weather Pill + Glowing Search Bar */}
-      <div className="w-full flex flex-col items-center text-center gap-2 -mt-1 md:-mt-4">
+      <div className="w-full flex flex-col items-center text-center gap-1.5 -mt-1 md:-mt-3">
         <p className="text-xs md:text-[13px] font-bold text-[#1e2952] dark:text-slate-200 tracking-tight drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)] dark:drop-shadow-none">
           {formattedJalaliDate}
         </p>
 
         <div className="flex items-center justify-center gap-2.5 text-[#172144] dark:text-white select-none">
-          <span className="text-4xl md:text-[42px] font-black leading-none tracking-tight tabular-nums">
+          <span className="text-3xl md:text-[38px] font-black leading-none tracking-tight tabular-nums">
             {hours}:{minutes}
           </span>
-          <Clock size={26} strokeWidth={2.2} className="text-[#1f2c5c] dark:text-indigo-300 mt-0.5" />
+          <Clock size={24} strokeWidth={2.2} className="text-[#1f2c5c] dark:text-indigo-300 mt-0.5" />
         </div>
 
-        <div className="mt-0.5">
+        <div>
           <SimpleWeatherWidget compactPill />
         </div>
 
         {/* Google Search Pill Bar */}
-        <div className="w-full max-w-[740px] mt-1.5 relative z-40" ref={searchWrapRef}>
+        <div className="w-full max-w-[740px] mt-1 relative z-40" ref={searchWrapRef}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -558,27 +746,31 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
       </div>
 
-      {/* Bento Grid: Row 1 (Popular Sites 8 cols + My Bookmarks 4 cols) */}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        {/* Card 1: Popular Sites with REAL website favicons */}
-        <section className="lg:col-span-8 rounded-[26px] p-4 md:p-5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_14px_38px_rgba(31,41,82,0.12)] flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3.5">
-            <h2 className="flex items-center gap-2 text-sm md:text-[15px] font-black text-[#172144] dark:text-white">
-              <Flame size={18} className="text-orange-500 fill-orange-500/80" />
+      {/* Bento Grid: Row 1 (Popular Sites 4 items / 4 cols + Unified Bookmarks 8 items / 8 cols) */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3">
+        {/* Card 1: Popular Sites (4 visible + popup modal for all) */}
+        <section className="lg:col-span-4 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2.5 gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
+              <Flame size={17} className="text-orange-500 fill-orange-500/80" />
               <span>سایت‌های پرطرفدار</span>
             </h2>
             <button
               type="button"
-              onClick={onOpenSites}
-              className="flex items-center gap-1 text-xs font-bold text-[#2b3b6e] dark:text-indigo-300 hover:text-indigo-600 dark:hover:text-white transition-colors cursor-pointer"
+              onClick={() => {
+                setPopularSearch('');
+                setPopularCategory('همه');
+                setShowAllPopular(true);
+              }}
+              className="flex items-center gap-0.5 text-xs font-bold text-[#2b3b6e] dark:text-indigo-300 hover:text-indigo-600 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>مشاهده همه</span>
-              <ChevronLeft size={15} />
+              <ChevronLeft size={14} />
             </button>
           </div>
 
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
-            {POPULAR_SITES.map((site) => {
+          <div className="grid grid-cols-4 gap-2 flex-1">
+            {POPULAR_SITES.slice(0, 4).map((site) => {
               if (site.isNewsAction) {
                 return (
                   <button
@@ -588,14 +780,14 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       setFrequentSites(trackSiteVisit(site.title, site.url));
                       onOpenNewsTab();
                     }}
-                    className="group flex flex-col items-center justify-center gap-2 py-3 px-1.5 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all cursor-pointer"
+                    className="group flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all cursor-pointer min-h-[76px]"
                   >
-                    <div className="w-11 h-11 rounded-2xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 group-hover:scale-105 transition-transform overflow-hidden">
                       <SiteFavicon
                         url={site.url}
                         title={site.title}
-                        className="w-8 h-8 rounded-lg object-contain"
-                        fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
+                        className="w-7 h-7 rounded-lg object-contain"
+                        fallbackClassName="w-7 h-7 rounded-lg text-xs font-black text-white"
                       />
                     </div>
                     <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
@@ -611,14 +803,14 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setFrequentSites(trackSiteVisit(site.title, site.url))}
-                  className="group flex flex-col items-center justify-center gap-2 py-3 px-1.5 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all no-underline"
+                  className="group flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all no-underline min-h-[76px]"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform overflow-hidden">
+                  <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 group-hover:scale-105 transition-transform overflow-hidden">
                     <SiteFavicon
                       url={site.url}
                       title={site.title}
-                      className="w-8 h-8 rounded-lg object-contain"
-                      fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
+                      className="w-7 h-7 rounded-lg object-contain"
+                      fallbackClassName="w-7 h-7 rounded-lg text-xs font-black text-white"
                     />
                   </div>
                   <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
@@ -630,74 +822,201 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
         </section>
 
-        {/* Card 2: My Bookmarks with REAL website favicons */}
-        <section className="lg:col-span-4 rounded-[26px] p-4 md:p-5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_14px_38px_rgba(31,41,82,0.12)] flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3.5">
-            <h2 className="flex items-center gap-2 text-sm md:text-[15px] font-black text-[#172144] dark:text-white">
-              <Star size={18} className="text-amber-400 fill-amber-400" />
+        {/* Card 2: My Bookmarks (8 items unified with Sites tab) */}
+        <section className="lg:col-span-8 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2.5 gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
+              <Star size={17} className="text-amber-400 fill-amber-400" />
               <span>بوکمارک‌های من</span>
             </h2>
-            {bookmarks.length > 3 && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openAddModal('link', null)}
+                className="flex items-center gap-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>افزودن</span>
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-white/20">·</span>
+              <button
+                type="button"
+                onClick={() => openAddModal('folder', null)}
+                className="flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:text-amber-600 dark:hover:text-amber-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FolderPlus size={13} />
+                <span>پوشه</span>
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-white/20">·</span>
               <button
                 type="button"
                 onClick={onOpenSites}
-                className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
+                className="flex items-center gap-0.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
               >
-                مدیریت ({toPersianDigits(bookmarks.length)})
+                <span>مدیریت ({toPersianDigits(totalLinkBookmarksCount)})</span>
+                <ChevronLeft size={13} />
               </button>
-            )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5 flex-1">
-            <button
-              type="button"
-              onClick={() => setShowAdd(true)}
-              className="flex flex-col items-center justify-center gap-1.5 py-3 px-1.5 rounded-2xl border-2 border-dashed border-slate-400/55 dark:border-white/25 bg-white/40 hover:bg-white/75 dark:bg-white/5 dark:hover:bg-white/10 text-[#1e2952] dark:text-slate-200 transition-all cursor-pointer min-h-[86px]"
-            >
-              <Plus size={20} strokeWidth={2.2} />
-              <span className="text-[11px] font-bold">افزودن</span>
-            </button>
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 flex-1">
+            {homeBookmarks.map((item) => {
+              const isDragging = dragState?.scope === 'home' && dragState.itemId === item.id;
+              const activeDropMode =
+                dragState?.scope === 'home' && dropHint?.targetId === item.id
+                  ? dropHint.mode
+                  : null;
+              const dropIndicatorClass =
+                activeDropMode === 'inside'
+                  ? 'ring-2 ring-amber-500 scale-[1.04] bg-amber-100/90 dark:bg-amber-500/25 z-20'
+                  : '';
 
-            {bookmarks.slice(0, 3).map((item) => (
-              <a
-                key={item.id}
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setFrequentSites(trackSiteVisit(item.title, item.url))}
-                className="group relative flex flex-col items-center justify-center gap-2 py-3 px-1.5 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 transition-all no-underline min-h-[86px]"
-                title={item.title}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => handleDeleteBookmark(item.id, e)}
-                  aria-label="حذف بوکمارک"
-                  className="absolute top-1.5 left-1.5 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+              if (item.type === 'folder') {
+                const count = getFolderDirectCount(allBookmarks, item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => handleTileDragStart(e, 'home', item.id)}
+                    onDragOver={(e) => handleTileDragOver(e, 'home', item)}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        if (dropHint?.targetId === item.id) setDropHint(null);
+                      }
+                    }}
+                    onDrop={(e) => handleTileDrop(e, 'home', item)}
+                    onDragEnd={resetDrag}
+                    onClick={() => {
+                      if (shouldIgnoreClickAfterDrag()) return;
+                      setActiveFolderId(item.id);
+                    }}
+                    className={`group relative flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-amber-50/75 hover:bg-amber-50 dark:bg-amber-500/10 dark:hover:bg-amber-500/15 border border-amber-200/75 dark:border-amber-400/20 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all cursor-grab active:cursor-grabbing min-h-[76px] ${
+                      isDragging ? 'opacity-40 scale-95' : ''
+                    } ${dropIndicatorClass}`}
+                    title={`${item.title} (${toPersianDigits(count)} مورد)`}
+                  >
+                    {activeDropMode === 'before' && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 bottom-2 -right-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                      />
+                    )}
+                    {activeDropMode === 'after' && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 bottom-2 -left-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                      />
+                    )}
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => handleDeleteBookmark(item, e)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          handleDeleteBookmark(item, e as unknown as React.MouseEvent);
+                        }
+                      }}
+                      aria-label="حذف پوشه"
+                      className="absolute top-1 left-1 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                    >
+                      <Trash2 size={10} />
+                    </span>
+                    <div className="relative w-10 h-10 rounded-xl bg-amber-100/90 dark:bg-amber-500/20 shadow-sm flex items-center justify-center pointer-events-none">
+                      <Folder size={22} className="text-amber-600 dark:text-amber-300 fill-amber-400/40" />
+                    </div>
+                    <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full pointer-events-none">
+                      {activeDropMode === 'inside' ? 'انتقال' : item.title}
+                    </span>
+                  </button>
+                );
+              }
+              return (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  draggable
+                  onDragStart={(e) => handleTileDragStart(e, 'home', item.id)}
+                  onDragOver={(e) => handleTileDragOver(e, 'home', item)}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      if (dropHint?.targetId === item.id) setDropHint(null);
+                    }
+                  }}
+                  onDrop={(e) => handleTileDrop(e, 'home', item)}
+                  onDragEnd={resetDrag}
+                  onClick={(e) => {
+                    if (shouldIgnoreClickAfterDrag()) {
+                      e.preventDefault();
+                      return;
+                    }
+                    recordBookmarkClick(item.id);
+                    if (item.url) setFrequentSites(trackSiteVisit(item.title, item.url));
+                  }}
+                  className={`group relative flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all no-underline cursor-grab active:cursor-grabbing min-h-[76px] ${
+                    isDragging ? 'opacity-40 scale-95' : ''
+                  }`}
+                  title={item.title}
                 >
-                  <Trash2 size={11} />
+                  {activeDropMode === 'before' && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 bottom-2 -right-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                    />
+                  )}
+                  {activeDropMode === 'after' && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 bottom-2 -left-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteBookmark(item, e)}
+                    aria-label="حذف بوکمارک"
+                    className="absolute top-1 left-1 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                  >
+                    <Trash2 size={10} />
+                  </button>
+                  <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 overflow-hidden pointer-events-none">
+                    <SiteFavicon
+                      url={item.url}
+                      title={item.title}
+                      customIcon={item.icon}
+                      className="w-7 h-7 rounded-lg object-contain"
+                      fallbackClassName="w-7 h-7 rounded-lg text-xs font-black text-white"
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full pointer-events-none">
+                    {item.title}
+                  </span>
+                </a>
+              );
+            })}
+
+            {homeBookmarks.length < 8 &&
+              Array.from({ length: 8 - homeBookmarks.length }).map((_, idx) => (
+                <button
+                  key={`empty-bm-${idx}`}
+                  type="button"
+                  onClick={() => openAddModal('link', null)}
+                  className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl border-2 border-dashed border-slate-400/50 dark:border-white/20 bg-white/35 hover:bg-white/75 dark:bg-white/5 dark:hover:bg-white/10 text-[#1e2952] dark:text-slate-300 transition-all cursor-pointer min-h-[76px]"
+                >
+                  <Plus size={17} strokeWidth={2.2} />
+                  <span className="text-[10px] font-bold">افزودن</span>
                 </button>
-                <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 overflow-hidden">
-                  <SiteFavicon
-                    url={item.url}
-                    title={item.title}
-                    className="w-8 h-8 rounded-lg object-contain"
-                    fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
-                  />
-                </div>
-                <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
-                  {item.title}
-                </span>
-              </a>
-            ))}
+              ))}
           </div>
         </section>
       </div>
 
-      {/* Bento Grid: Row 2 (Calendar/Tasks/Notes 3-Tab Widget 4 cols + AI Hero Promo 4 cols + AI Assistants 4 cols) */}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+      {/* Bento Grid: Row 2 (Compact 2-Col Calendar/Tasks/Notes 7 cols + Merged Compact AI Section 5 cols) */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Right Card: 3-Tab Widget (Calendar default | Tasks | Notes) */}
-        <section className="lg:col-span-4 rounded-[26px] p-4 bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_14px_38px_rgba(31,41,82,0.12)] flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-1 bg-slate-100/85 dark:bg-white/5 p-1 rounded-2xl border border-slate-200/75 dark:border-white/10 shrink-0">
+        <section className="lg:col-span-7 rounded-[24px] p-3.5 bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-1 bg-slate-100/85 dark:bg-white/5 p-1 rounded-xl border border-slate-200/75 dark:border-white/10 shrink-0">
             {[
               { id: 'calendar' as const, label: 'تقویم', icon: CalendarDays },
               { id: 'tasks' as const, label: 'کارهای من', icon: ListTodo },
@@ -710,7 +1029,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setWidgetTab(tab.id)}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-white/10'
@@ -730,78 +1049,467 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
         </section>
 
-        {/* Center Card: HamyarNet AI Hero Promo */}
-        <section className="lg:col-span-4 rounded-[26px] p-4 md:p-5 bg-gradient-to-br from-[#c4ceff]/90 via-[#d8cbff]/88 to-[#e6d8ff]/90 dark:from-indigo-950/85 dark:via-purple-950/80 dark:to-slate-900/90 backdrop-blur-2xl border border-white/85 dark:border-indigo-400/25 shadow-[0_14px_38px_rgba(79,70,229,0.18)] flex items-center justify-between gap-3 overflow-hidden relative">
-          <div className="flex flex-col items-start justify-center gap-3 z-10 pr-1">
-            <h2 className="text-[15px] md:text-[17px] font-black leading-snug text-[#172144] dark:text-white">
-              با همیارنت،
-              <br />
-              هوشمندتر جست‌وجو کن!
-            </h2>
-            <button
-              type="button"
-              onClick={onOpenAIChat}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-extrabold shadow-lg shadow-indigo-600/30 hover:scale-[1.03] active:scale-95 transition-all cursor-pointer"
-            >
-              <MessageSquareText size={15} />
-              <span>شروع گفت‌وگو</span>
-            </button>
-          </div>
-
-          <div className="w-[116px] h-[116px] md:w-[126px] md:h-[126px] shrink-0 rounded-2xl overflow-hidden relative flex items-center justify-center -ml-1">
-            <img
-              src="/assets/images/hamyar_robot_mascot.jpg"
-              alt="دستیار هوشمند همیارنت"
-              className="w-full h-full object-cover rounded-2xl shadow-md"
-            />
-          </div>
-        </section>
-
-        {/* Left Card: AI Assistants with REAL website logos */}
-        <section className="lg:col-span-4 rounded-[26px] p-4 md:p-5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_14px_38px_rgba(31,41,82,0.12)] flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="flex items-center gap-2 text-sm md:text-[15px] font-black text-[#172144] dark:text-white">
-              <Sparkles size={18} className="text-violet-600 dark:text-violet-400" />
-              <span>دستیارای هوش مصنوعی</span>
-            </h2>
-            <button
-              type="button"
-              onClick={onOpenAIHub}
-              className="flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
-            >
-              <span>مشاهده همه</span>
-              <ChevronLeft size={15} />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2.5">
-            {AI_ASSISTANTS.map((ai) => (
-              <a
-                key={ai.title}
-                href={ai.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setFrequentSites(trackSiteVisit(ai.title, ai.url))}
-                className="group flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 transition-all no-underline"
+        {/* Left Card: Merged Compact AI Hub (HamyarNet AI Promo + AI Assistants) */}
+        <section className="lg:col-span-5 rounded-[24px] p-3.5 md:p-4 bg-gradient-to-br from-[#e2e7ff]/90 via-[#e8e1ff]/88 to-white/80 dark:from-indigo-950/85 dark:via-slate-900/90 dark:to-purple-950/75 backdrop-blur-2xl border border-white/85 dark:border-indigo-400/20 shadow-[0_12px_32px_rgba(79,70,229,0.14)] flex flex-col justify-between gap-3">
+          {/* Top Compact Hero: Robot Mascot + Heading + CTA */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start justify-center gap-2 min-w-0">
+              <h2 className="text-[15px] md:text-base font-black leading-snug text-[#172144] dark:text-white text-balance">
+                با همیارنت، هوشمندتر جست‌وجو کن!
+              </h2>
+              <button
+                type="button"
+                onClick={onOpenAIChat}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-extrabold shadow-md shadow-indigo-600/25 hover:scale-[1.02] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <div className="w-11 h-11 rounded-full bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform overflow-hidden">
-                  <SiteFavicon
-                    url={ai.url}
-                    title={ai.title}
-                    className="w-8 h-8 rounded-lg object-contain"
-                    fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
-                  />
-                </div>
-                <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
-                  {ai.title}
-                </span>
-              </a>
-            ))}
+                <MessageSquareText size={14} />
+                <span>شروع گفت‌وگو</span>
+              </button>
+            </div>
+
+            <div className="w-[78px] h-[78px] md:w-[88px] md:h-[88px] shrink-0 rounded-2xl overflow-hidden shadow-md border border-white/80 dark:border-white/15 bg-white/60 dark:bg-slate-800/60">
+              <img
+                src="/assets/images/hamyar_robot_mascot.jpg"
+                alt="دستیار هوشمند همیارنت"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+
+          {/* Hairline Divider */}
+          <div className="border-t border-indigo-200/70 dark:border-white/10" />
+
+          {/* Bottom Compact Assistants Row */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-xs md:text-[13px] font-black text-[#172144] dark:text-white">
+                <Sparkles size={15} className="text-violet-600 dark:text-violet-400" />
+                <span>دستیارای هوش مصنوعی</span>
+              </h3>
+              <button
+                type="button"
+                onClick={onOpenAIHub}
+                className="flex items-center gap-0.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>مشاهده همه</span>
+                <ChevronLeft size={13} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {AI_ASSISTANTS.map((ai) => (
+                <a
+                  key={ai.title}
+                  href={ai.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setFrequentSites(trackSiteVisit(ai.title, ai.url))}
+                  className="group flex flex-col items-center justify-center gap-1.5 py-2 px-1 rounded-2xl bg-white/85 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-white/90 dark:border-white/10 shadow-sm hover:-translate-y-0.5 transition-all no-underline"
+                >
+                  <div className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 group-hover:scale-105 transition-transform overflow-hidden">
+                    <SiteFavicon
+                      url={ai.url}
+                      title={ai.title}
+                      className="w-6 h-6 rounded-md object-contain"
+                      fallbackClassName="w-6 h-6 rounded-md text-[10px] font-black text-white"
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
+                    {ai.title}
+                  </span>
+                </a>
+              ))}
+            </div>
           </div>
         </section>
       </div>
 
-      {/* Quick Add Bookmark Modal */}
+      {/* All Popular Sites Popup Modal */}
+      {showAllPopular && (
+        <div
+          className="fixed inset-0 z-[900] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-md"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowAllPopular(false);
+          }}
+        >
+          <div className="w-full max-w-4xl max-h-[86vh] rounded-[28px] bg-white/96 dark:bg-slate-900/96 backdrop-blur-2xl border border-slate-200 dark:border-white/15 p-5 md:p-6 shadow-2xl flex flex-col gap-4 text-right text-slate-900 dark:text-white relative">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 pb-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-orange-500/10 text-orange-500">
+                  <Flame size={20} className="fill-orange-500/80" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black">همه سایت‌های پرطرفدار</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    دسترسی سریع به {toPersianDigits(POPULAR_SITES.length)} وب‌سایت پرکاربرد روزانه
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllPopular(false)}
+                aria-label="بستن"
+                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+              <div className="flex items-center gap-1 overflow-x-auto bg-slate-100/90 dark:bg-white/5 p-1 rounded-xl border border-slate-200/75 dark:border-white/10">
+                {POPULAR_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPopularCategory(cat)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      popularCategory === cat
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:w-56 shrink-0">
+                <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={popularSearch}
+                  onChange={(e) => setPopularSearch(e.target.value)}
+                  placeholder="جستجو در سایت‌ها..."
+                  className="w-full pr-8 pl-3 py-2 rounded-xl bg-slate-100/90 dark:bg-white/10 border border-slate-200/80 dark:border-white/15 text-xs outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar pr-0.5 space-y-5">
+              {filteredPopularSites.length === 0 ? (
+                <div className="py-10 text-center text-xs font-bold text-slate-400">
+                  سایتی با این جستجو پیدا نشد.
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+                  {filteredPopularSites.map((site) => {
+                    if (site.isNewsAction) {
+                      return (
+                        <button
+                          key={`modal-${site.id}`}
+                          type="button"
+                          onClick={() => {
+                            setFrequentSites(trackSiteVisit(site.title, site.url));
+                            setShowAllPopular(false);
+                            onOpenNewsTab();
+                          }}
+                          className="group flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 hover:-translate-y-0.5 transition-all cursor-pointer"
+                        >
+                          <div className="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform overflow-hidden">
+                            <SiteFavicon
+                              url={site.url}
+                              title={site.title}
+                              className="w-8 h-8 rounded-lg object-contain"
+                              fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
+                            />
+                          </div>
+                          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate max-w-full">
+                            {site.title}
+                          </span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <a
+                        key={`modal-${site.id}`}
+                        href={site.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setFrequentSites(trackSiteVisit(site.title, site.url))}
+                        className="group flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 hover:-translate-y-0.5 transition-all no-underline"
+                      >
+                        <div className="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1.5 group-hover:scale-105 transition-transform overflow-hidden">
+                          <SiteFavicon
+                            url={site.url}
+                            title={site.title}
+                            className="w-8 h-8 rounded-lg object-contain"
+                            fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate max-w-full">
+                          {site.title}
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+
+              <PopularModalWidgets
+                onOpenMarketsTab={onOpenMarketsTab}
+                onOpenNewsTab={onOpenNewsTab}
+                onCloseModal={() => setShowAllPopular(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Active Folder Contents Popup Modal */}
+      {activeFolder && (
+        <div
+          className="fixed inset-0 z-[880] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-md"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setActiveFolderId(null);
+          }}
+        >
+          <div className="w-full max-w-2xl max-h-[80vh] rounded-[28px] bg-white/96 dark:bg-slate-900/96 backdrop-blur-2xl border border-slate-200 dark:border-white/15 p-5 md:p-6 shadow-2xl flex flex-col gap-4 text-right text-slate-900 dark:text-white relative">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 pb-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {activeFolder.parentId && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveFolderId(activeFolder.parentId)}
+                    aria-label="بازگشت به پوشه قبلی"
+                    className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                )}
+                <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 shrink-0">
+                  <Folder size={20} className="fill-amber-400/40" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black truncate">{activeFolder.title}</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {toPersianDigits(activeFolderItems.length)} مورد داخل این پوشه
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveFolderId(null)}
+                aria-label="بستن"
+                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 shrink-0 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 flex-wrap shrink-0">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openAddModal('link', activeFolder.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <Plus size={14} />
+                  <span>افزودن لینک</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAddModal('folder', activeFolder.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <FolderPlus size={14} />
+                  <span>زیرپوشه جدید</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFolderId(null);
+                  onOpenSites();
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>مدیریت در سایت‌ها</span>
+                <ChevronLeft size={13} />
+              </button>
+            </div>
+
+            {dragState?.scope === 'folder' && (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  setMoveOutHover(true);
+                }}
+                onDragLeave={() => setMoveOutHover(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragState?.scope === 'folder') {
+                    const targetParentId = activeFolder.parentId ?? null;
+                    setAllBookmarks(moveBookmarkToFolder(dragState.itemId, targetParentId));
+                  }
+                  resetDrag();
+                }}
+                className={`rounded-xl border-2 border-dashed px-3 py-2 text-center text-xs font-bold transition-colors shrink-0 ${
+                  moveOutHover
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                    : 'border-slate-300 dark:border-white/20 text-slate-500 dark:text-slate-300'
+                }`}
+              >
+                {activeFolder.parentId
+                  ? 'برای انتقال به پوشه قبلی اینجا رها کنید'
+                  : 'برای انتقال به صفحه خانه (ریشه) اینجا رها کنید'}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar">
+              {activeFolderItems.length === 0 ? (
+                <div className="py-10 flex flex-col items-center justify-center gap-2 text-center text-slate-400">
+                  <Folder size={34} className="opacity-40" />
+                  <p className="text-xs font-bold">این پوشه هنوز خالی است.</p>
+                  <p className="text-[11px]">برای شروع یک لینک یا زیرپوشه اضافه کنید.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 pb-1 pt-0.5 px-0.5">
+                  {activeFolderItems.map((child) => {
+                    const isDragging =
+                      dragState?.scope === 'folder' && dragState.itemId === child.id;
+                    const activeDropMode =
+                      dragState?.scope === 'folder' && dropHint?.targetId === child.id
+                        ? dropHint.mode
+                        : null;
+                    const dropIndicatorClass =
+                      activeDropMode === 'inside'
+                        ? 'ring-2 ring-amber-500 scale-[1.04] bg-amber-100/90 dark:bg-amber-500/25 z-20'
+                        : '';
+
+                    if (child.type === 'folder') {
+                      const subCount = getFolderDirectCount(allBookmarks, child.id);
+                      return (
+                        <button
+                          key={child.id}
+                          type="button"
+                          draggable
+                          onDragStart={(e) => handleTileDragStart(e, 'folder', child.id)}
+                          onDragOver={(e) => handleTileDragOver(e, 'folder', child)}
+                          onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                              if (dropHint?.targetId === child.id) setDropHint(null);
+                            }
+                          }}
+                          onDrop={(e) => handleTileDrop(e, 'folder', child)}
+                          onDragEnd={resetDrag}
+                          onClick={() => {
+                            if (shouldIgnoreClickAfterDrag()) return;
+                            setActiveFolderId(child.id);
+                          }}
+                          className={`group relative flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl bg-amber-50/75 hover:bg-amber-50 dark:bg-amber-500/10 dark:hover:bg-amber-500/15 border border-amber-200/75 dark:border-amber-400/20 hover:-translate-y-0.5 transition-all cursor-grab active:cursor-grabbing ${
+                            isDragging ? 'opacity-40 scale-95' : ''
+                          } ${dropIndicatorClass}`}
+                          title={`${child.title} (${toPersianDigits(subCount)} مورد)`}
+                        >
+                          {activeDropMode === 'before' && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-2 bottom-2 -right-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                            />
+                          )}
+                          {activeDropMode === 'after' && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-2 bottom-2 -left-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                            />
+                          )}
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => handleDeleteBookmark(child, e)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                handleDeleteBookmark(child, e as unknown as React.MouseEvent);
+                              }
+                            }}
+                            aria-label="حذف زیرپوشه"
+                            className="absolute top-1.5 left-1.5 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Trash2 size={11} />
+                          </span>
+                          <div className="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center pointer-events-none">
+                            <Folder size={24} className="text-amber-600 dark:text-amber-300 fill-amber-400/40" />
+                          </div>
+                          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate max-w-full pointer-events-none">
+                            {activeDropMode === 'inside' ? 'انتقال' : child.title}
+                          </span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <a
+                        key={child.id}
+                        href={child.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        draggable
+                        onDragStart={(e) => handleTileDragStart(e, 'folder', child.id)}
+                        onDragOver={(e) => handleTileDragOver(e, 'folder', child)}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                            if (dropHint?.targetId === child.id) setDropHint(null);
+                          }
+                        }}
+                        onDrop={(e) => handleTileDrop(e, 'folder', child)}
+                        onDragEnd={resetDrag}
+                        onClick={(e) => {
+                          if (shouldIgnoreClickAfterDrag()) {
+                            e.preventDefault();
+                            return;
+                          }
+                          recordBookmarkClick(child.id);
+                          if (child.url) setFrequentSites(trackSiteVisit(child.title, child.url));
+                        }}
+                        className={`group relative flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 hover:-translate-y-0.5 transition-all no-underline cursor-grab active:cursor-grabbing ${
+                          isDragging ? 'opacity-40 scale-95' : ''
+                        }`}
+                        title={child.title}
+                      >
+                        {activeDropMode === 'before' && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-2 bottom-2 -right-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                          />
+                        )}
+                        {activeDropMode === 'after' && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-2 bottom-2 -left-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteBookmark(child, e)}
+                          aria-label="حذف بوکمارک"
+                          className="absolute top-1.5 left-1.5 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                        <div className="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1.5 overflow-hidden pointer-events-none">
+                          <SiteFavicon
+                            url={child.url}
+                            title={child.title}
+                            customIcon={child.icon}
+                            className="w-8 h-8 rounded-lg object-contain"
+                            fallbackClassName="w-8 h-8 rounded-lg text-xs font-black text-white"
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate max-w-full pointer-events-none">
+                          {child.title}
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add Bookmark / Folder Modal */}
       {showAdd && (
         <div
           className="fixed inset-0 z-[900] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-md"
@@ -816,60 +1524,155 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => setShowAdd(false)}
+              aria-label="بستن"
               className="absolute top-4 left-4 p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 cursor-pointer"
             >
               <X size={18} />
             </button>
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300">
-                <BookmarkPlus size={20} />
+              <div
+                className={`p-2 rounded-xl ${
+                  addType === 'folder'
+                    ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300'
+                    : 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300'
+                }`}
+              >
+                {addType === 'folder' ? <FolderPlus size={20} /> : <BookmarkPlus size={20} />}
               </div>
               <div>
-                <h3 className="text-base font-black">افزودن بوکمارک شخصی</h3>
+                <h3 className="text-base font-black">
+                  {addType === 'folder' ? 'ثبت پوشه جدید' : 'افزودن بوکمارک شخصی'}
+                </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  سایت دلخواه خود را برای دسترسی سریع اضافه کنید.
+                  {addType === 'folder'
+                    ? 'لینک‌های خود را در پوشه دسته‌بندی کنید.'
+                    : 'سایت دلخواه خود را برای دسترسی سریع اضافه کنید.'}
                 </p>
               </div>
             </div>
 
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setAddType('link')}
+                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  addType === 'link'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
+                }`}
+              >
+                بوکمارک
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddType('folder')}
+                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  addType === 'folder'
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
+                }`}
+              >
+                پوشه
+              </button>
+            </div>
+
             <div>
               <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
-                عنوان سایت
+                {addType === 'folder' ? 'نام پوشه' : 'عنوان سایت'}
               </label>
               <input
                 type="text"
                 value={bmTitle}
                 onChange={(e) => setBmTitle(e.target.value)}
-                placeholder="مثلاً: ایمیل من"
+                placeholder={addType === 'folder' ? 'مثلاً: کار و پروژه' : 'مثلاً: ایمیل من'}
                 className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
                 required
                 autoFocus
               />
             </div>
 
+            {addType === 'link' && (
+              <div>
+                <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  نشانی (URL)
+                </label>
+                <input
+                  type="text"
+                  value={bmUrl}
+                  onChange={(e) => setBmUrl(e.target.value)}
+                  placeholder="https://example.com"
+                  dir="ltr"
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 text-left"
+                  required
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
-                نشانی (URL)
+                {addType === 'folder' ? 'مکان پوشه' : 'پوشه مقصد'}
               </label>
-              <input
-                type="text"
-                value={bmUrl}
-                onChange={(e) => setBmUrl(e.target.value)}
-                placeholder="https://example.com"
-                dir="ltr"
-                className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 text-left"
-                required
-              />
+              <select
+                value={addTargetFolderId ?? ''}
+                onChange={(e) => setAddTargetFolderId(e.target.value || null)}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100"
+              >
+                <option value="">ریشه (نمایش در صفحه خانه)</option>
+                {allFolders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.title}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-black shadow-lg shadow-indigo-600/25 transition-all cursor-pointer flex items-center justify-center gap-2"
+              className={`w-full py-3 rounded-xl text-white text-sm font-black shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                addType === 'folder'
+                  ? 'bg-amber-500 hover:bg-amber-400 shadow-amber-500/25'
+                  : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/25'
+              }`}
             >
-              <span>ذخیره بوکمارک</span>
-              <ExternalLink size={14} />
+              <span>{addType === 'folder' ? 'ایجاد پوشه' : 'ذخیره بوکمارک'}</span>
+              {addType === 'folder' ? <FolderPlus size={15} /> : <ExternalLink size={14} />}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Delete Folder Confirmation Modal */}
+      {confirmDeleteFolder && (
+        <div
+          className="fixed inset-0 z-[920] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmDeleteFolder(null);
+          }}
+        >
+          <div className="w-full max-w-xs rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 p-5 shadow-2xl space-y-4 text-right text-slate-900 dark:text-white">
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-black">حذف پوشه «{confirmDeleteFolder.title}»</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                با حذف این پوشه، تمام لینک‌ها و زیرپوشه‌های داخل آن نیز حذف می‌شوند.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleConfirmDeleteFolder}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+              >
+                حذف پوشه
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteFolder(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                انصراف
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

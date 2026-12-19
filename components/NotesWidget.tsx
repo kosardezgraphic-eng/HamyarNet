@@ -264,7 +264,7 @@ const NotesWidget: React.FC<NotesWidgetProps> = ({ compact = false }) => {
       <div
         className={`flex-1 overflow-y-auto custom-scrollbar pr-0.5 ${
           compact
-            ? 'space-y-2 max-h-[250px]'
+            ? 'grid grid-cols-1 sm:grid-cols-2 gap-2 auto-rows-max max-h-[165px]'
             : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 auto-rows-max'
         }`}
       >

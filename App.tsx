@@ -408,6 +408,7 @@ const App: React.FC = () => {
         {activeTab === 0 && (
           <HomeDashboard
             onOpenSites={() => setActiveTab(1)}
+            onOpenMarketsTab={() => setActiveTab(2)}
             onOpenAIHub={() => setActiveTab(4)}
             onOpenAIChat={() => setActiveTab(4)}
             onOpenNewsTab={() => setActiveTab(3)}

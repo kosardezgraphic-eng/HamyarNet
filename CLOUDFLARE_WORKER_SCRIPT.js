@@ -209,7 +209,7 @@ export default {
       });
     }
 
-    target = target.replace(/\\/$/, "");
+    target = target.replace(/\/$/, "");
     const targetUrl = new URL(target + targetPath + url.search);
     const isGeminiTarget = targetUrl.origin === "https://generativelanguage.googleapis.com";
     const isAiBackendTarget =

@@ -18,544 +18,24 @@ import {
   MoreVertical,
 } from "lucide-react";
 import { Bookmark } from "../types";
-import { checkBackendStatus } from "../utils/resilientApi";
 import { SiteFavicon } from "./SiteFavicon";
 import { trackSiteVisit } from "../utils/frequentSites";
-
-const INITIAL_BOOKMARKS: Bookmark[] = [
-  // --- Folders ---
-  {
-    id: "f_gov",
-    title: "دولت و خدمات عمومی",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_jud",
-    title: "قوه قضاییه (ثنا و اسناد)",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_edu",
-    title: "آموزش و مدارس و دانشگاه",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_police",
-    title: "انتظامی، خودرو و نظام وظیفه",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_bank",
-    title: "مالیات، بانک و تجارت",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_health",
-    title: "تأمین اجتماعی، بیمه و سلامت",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_jobs",
-    title: "آزمون‌ها و استخدامی",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-  {
-    id: "f_tools",
-    title: "ابزارهای آنلاین و کاربردی",
-    isCustom: false,
-    type: "folder",
-    parentId: null,
-  },
-
-  // --- Gov Items ---
-  {
-    id: "g1",
-    title: "پنجره ملی خدمات دولت هوشمند",
-    url: "https://my.gov.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g2",
-    title: "سازمان ثبت احوال کشور",
-    url: "https://www.sabteahval.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g3",
-    title: "سامانه رهگیری مرسولات پستی",
-    url: "https://tracking.post.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g4",
-    title: "سامانه سهام عدالت",
-    url: "https://sahamedalat.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g5",
-    title: "سامانه ملی املاک و اسکان",
-    url: "https://amlak.mrud.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g6",
-    title: "سامانه جامع خدمات حمایتی",
-    url: "https://hemayat.mcls.gov.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g7",
-    title: "پنجره واحد هوشمند کارت سوخت",
-    url: "https://mob.gov.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-  {
-    id: "g8",
-    title: "تهران من (خدمات شهروندی)",
-    url: "https://my.tehran.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_gov",
-  },
-
-  // --- Judicial Items ---
-  {
-    id: "j1",
-    title: "درگاه خدمات الکترونیک قضایی (عدل ایران)",
-    url: "https://adliran.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-  {
-    id: "j2",
-    title: "سامانه ابلاغ الکترونیک قضایی",
-    url: "https://eblagh.adliran.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-  {
-    id: "j3",
-    title: "سامانه نوبت‌دهی قضایی",
-    url: "https://nobat.adliran.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-  {
-    id: "j4",
-    title: "ثبت نام و احراز هویت ثنا",
-    url: "https://sana.adliran.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-  {
-    id: "j5",
-    title: "سامانه ثبت من (اسناد و املاک)",
-    url: "https://my.ssaa.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-  {
-    id: "j6",
-    title: "گواهی عدم سوء پیشینه",
-    url: "https://adliran.ir/Home/SelectLink/2",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-  {
-    id: "j7",
-    title: "دیوان عدالت اداری (ساجد)",
-    url: "https://sajed.divan-edalat.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jud",
-  },
-
-  // --- Education Items ---
-  {
-    id: "e1",
-    title: "سازمان سنجش آموزش کشور (کنکور و آزمون‌ها)",
-    url: "https://sanjesh.org",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e2",
-    title: "مای مدیو (پورتال هوشمند مدارس)",
-    url: "https://my.medu.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e3",
-    title: "سامانه تاییدیه تحصیلی آموزش و پرورش",
-    url: "https://emt.medu.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e4",
-    title: "سامانه سجاد (امور دانشجویان)",
-    url: "https://portal.saorg.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e5",
-    title: "مرکز پذیرش دانشگاه آزاد اسلامی",
-    url: "https://azmoon.iau.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e6",
-    title: "سامانه آموزشیار دانشگاه آزاد",
-    url: "https://std.iau.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e7",
-    title: "سامانه گلستان پیام نور",
-    url: "https://reg.pnu.ac.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-  {
-    id: "e8",
-    title: "سامانه هم‌آوا علمی کاربردی",
-    url: "https://edu.uast.ac.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_edu",
-  },
-
-  // --- Police Items ---
-  {
-    id: "p1",
-    title: "سامانه سخا (نظام وظیفه و انتظامی)",
-    url: "https://sakha.epolice.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-  {
-    id: "p2",
-    title: "نوبت‌دهی تعویض پلاک خودرو",
-    url: "https://nobatdehi.epolice.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-  {
-    id: "p3",
-    title: "درگاه خدمات الکترونیک انتظامی (پلیس +۱۰)",
-    url: "https://epolice.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-  {
-    id: "p4",
-    title: "پرداخت خلافی و جرایم (راهور ۱۲۰)",
-    url: "https://rahvar120.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-  {
-    id: "p5",
-    title: "خدمات الکترونیکی گذرنامه",
-    url: "https://egozar.epolice.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-  {
-    id: "p6",
-    title: "رهگیری مدارک خودرو و گواهینامه",
-    url: "https://postya.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-  {
-    id: "p7",
-    title: "نوبت‌دهی معاینه فنی خودرو",
-    url: "https://symfa.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_police",
-  },
-
-  // --- Bank & Tax Items ---
-  {
-    id: "b1",
-    title: "درگاه ملی خدمات مالیاتی کشور",
-    url: "https://my.tax.gov.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-  {
-    id: "b2",
-    title: "سامانه ثبت‌نام کارتخوان (شاپرک)",
-    url: "https://shaparak.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-  {
-    id: "b3",
-    title: "سامانه تایید و چک صیادی",
-    url: "https://sayad.shaparak.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-  {
-    id: "b4",
-    title: "سامانه جامع ارزش افزوده",
-    url: "https://evat.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-  {
-    id: "b5",
-    title: "سامانه جامع سجام (بورس)",
-    url: "https://sejam.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-  {
-    id: "b6",
-    title: "سامانه جامع تجارت ایران (NTSW)",
-    url: "https://ntsw.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-  {
-    id: "b7",
-    title: "پنجره واحد تجارت فرامرزی (گمرک)",
-    url: "https://irica.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_bank",
-  },
-
-  // --- Health Items ---
-  {
-    id: "h1",
-    title: "درگاه خدمات غیرحضوری تامین اجتماعی",
-    url: "https://eservices.tamin.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_health",
-  },
-  {
-    id: "h2",
-    title: "بیمه سلامت ایرانیان",
-    url: "https://bimehsalamatiranian.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_health",
-  },
-  {
-    id: "h3",
-    title: "بیمه سلامت (نسخه الکترونیک)",
-    url: "https://ihio.gov.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_health",
-  },
-  {
-    id: "h4",
-    title: "سامانه بیمه آتیه سازان حافظ",
-    url: "https://atyehsazan.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_health",
-  },
-  {
-    id: "h5",
-    title: "پورتال رسمی سازمان تامین اجتماعی",
-    url: "https://tamin.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_health",
-  },
-  {
-    id: "h6",
-    title: "پذیرش ۲۴ (نوبت‌دهی آنلاین پزشکان)",
-    url: "https://www.paziresh24.com",
-    isCustom: false,
-    type: "link",
-    parentId: "f_health",
-  },
-
-  // --- Job & Recruitment Items ---
-  {
-    id: "j_b1",
-    title: "سایت جامع کاریابی ای‌استخدام",
-    url: "https://e-estekhdam.com",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jobs",
-  },
-  {
-    id: "j_b2",
-    title: "پرتال جامع ایران استخدام",
-    url: "https://iranestekhdam.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jobs",
-  },
-  {
-    id: "j_b3",
-    title: "مرکز آزمون جهاد دانشگاهی",
-    url: "https://hrtc.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jobs",
-  },
-  {
-    id: "j_b4",
-    title: "استخدام آزمون‌های سنجش",
-    url: "https://sanjesh.org",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jobs",
-  },
-  {
-    id: "j_b5",
-    title: "سامانه آزمون استخدام بخش خصوصی",
-    url: "https://inre.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_jobs",
-  },
-
-  // --- Tools Items ---
-  {
-    id: "t1",
-    title: "ابزار قدرتمند PDF (مبدل و ویرایشگر)",
-    url: "https://ilovepdf.com",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-  {
-    id: "t2",
-    title: "تغییر فرمت و بهینه‌سازی عکس تصاویر",
-    url: "https://tinypng.com",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-  {
-    id: "t3",
-    title: "سایت تایم آی‌آر (تقویم و اوقات شرعی)",
-    url: "https://time.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-  {
-    id: "t4",
-    title: "مترجم آنلاین گوگل",
-    url: "https://translate.google.com",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-  {
-    id: "t5",
-    title: "مرجع دانلود نرم‌افزارهای دسکتاپ",
-    url: "https://soft98.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-  {
-    id: "t6",
-    title: "سامانه همتا (رجیستری گوشی تلفن همراه)",
-    url: "https://hamta.ntsw.ir",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-  {
-    id: "t7",
-    title: "ابزار برش و اصلاح عکس پرسنلی بیفانکی",
-    url: "https://www.befunky.com/create/crop-image/",
-    isCustom: false,
-    type: "link",
-    parentId: "f_tools",
-  },
-];
+import {
+  BOOKMARKS_CLICKS_KEY,
+  BOOKMARKS_UPDATED_EVENT,
+  isDescendantFolder,
+  loadUnifiedBookmarks,
+  moveBookmarkToFolder,
+  reorderBookmarksInFolder,
+  saveUnifiedBookmarks,
+} from "../utils/bookmarksStore";
 
 const BookmarkGrid: React.FC = () => {
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => {
-    const saved = localStorage.getItem("bookmarks_v5");
-    if (saved !== null) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
-      } catch (e) {
-        console.error("Error parsing bookmarks:", e);
-      }
-    }
-    return INITIAL_BOOKMARKS;
-  });
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>(loadUnifiedBookmarks);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<Bookmark | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -565,11 +45,21 @@ const BookmarkGrid: React.FC = () => {
     const handleOutsideClick = () => {
       setMenuOpenId(null);
     };
+    const handleSync = () => {
+      setBookmarks(loadUnifiedBookmarks());
+    };
     window.addEventListener("click", handleOutsideClick);
+    window.addEventListener(BOOKMARKS_UPDATED_EVENT, handleSync);
     return () => {
       window.removeEventListener("click", handleOutsideClick);
+      window.removeEventListener(BOOKMARKS_UPDATED_EVENT, handleSync);
     };
   }, []);
+
+  const updateBookmarks = (next: Bookmark[]) => {
+    setBookmarks(next);
+    saveUnifiedBookmarks(next);
+  };
 
   const [formData, setFormData] = useState({
     title: "",
@@ -577,7 +67,13 @@ const BookmarkGrid: React.FC = () => {
     icon: "",
     type: "link" as "link" | "folder",
   });
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<{
+    targetId: string;
+    mode: "before" | "after" | "inside";
+  } | null>(null);
+  const [breadcrumbDropHover, setBreadcrumbDropHover] = useState(false);
+  const dragEndedAtRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [clickHistory, setClickHistory] = useState<
@@ -627,7 +123,7 @@ const BookmarkGrid: React.FC = () => {
       { bookmarkId, timestamp: Date.now() },
     ].filter((c) => c.timestamp >= Date.now() - 7 * 24 * 60 * 60 * 1000);
     setClickHistory(updated);
-    localStorage.setItem("bookmark_clicks_v2", JSON.stringify(updated));
+    localStorage.setItem(BOOKMARKS_CLICKS_KEY, JSON.stringify(updated));
   };
 
   const top10Bookmarks = useMemo(() => {
@@ -654,10 +150,6 @@ const BookmarkGrid: React.FC = () => {
       .filter((b): b is Bookmark => !!b && b.type === "link")
       .slice(0, 10);
   }, [clickHistory, bookmarks]);
-
-  useEffect(() => {
-    localStorage.setItem("bookmarks_v5", JSON.stringify(bookmarks));
-  }, [bookmarks]);
 
   // Filter Logic:
   // 1. If searching, flatten all bookmarks and search by title/url.
@@ -715,7 +207,7 @@ const BookmarkGrid: React.FC = () => {
     }
 
     if (editMode && targetId) {
-      setBookmarks(
+      updateBookmarks(
         bookmarks.map((b) =>
           b.id === targetId
             ? {
@@ -730,7 +222,7 @@ const BookmarkGrid: React.FC = () => {
       );
     } else {
       const nb: Bookmark = {
-        id: Date.now().toString(),
+        id: `bm_${Date.now()}`,
         title: formData.title,
         url: formData.type === "link" ? finalUrl : undefined,
         icon: formData.icon,
@@ -738,49 +230,94 @@ const BookmarkGrid: React.FC = () => {
         type: formData.type,
         parentId: searchQuery ? null : currentFolderId, // If adding while searching, add to root
       };
-      setBookmarks([...bookmarks, nb]);
+      updateBookmarks([nb, ...bookmarks]);
     }
     setShowModal(false);
   };
 
   const removeBookmark = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm("آیا از حذف این مورد مطمئن هستید؟")) {
-      const idsToDelete = new Set([id]);
-      const findChildren = (parentId: string) => {
-        bookmarks.forEach((b) => {
-          if (b.parentId === parentId) {
-            idsToDelete.add(b.id);
-            if (b.type === "folder") findChildren(b.id);
-          }
-        });
-      };
-      findChildren(id);
-      setBookmarks(bookmarks.filter((b) => !idsToDelete.has(b.id)));
+    const target = bookmarks.find((b) => b.id === id) || null;
+    if (target) setConfirmDeleteItem(target);
+  };
+
+  const executeDeleteBookmark = () => {
+    if (!confirmDeleteItem) return;
+    const idsToDelete = new Set([confirmDeleteItem.id]);
+    const findChildren = (parentId: string) => {
+      bookmarks.forEach((b) => {
+        if (b.parentId === parentId) {
+          idsToDelete.add(b.id);
+          if (b.type === "folder") findChildren(b.id);
+        }
+      });
+    };
+    findChildren(confirmDeleteItem.id);
+    updateBookmarks(bookmarks.filter((b) => !idsToDelete.has(b.id)));
+    setConfirmDeleteItem(null);
+  };
+
+  const resetDrag = () => {
+    dragEndedAtRef.current = Date.now();
+    setDraggedId(null);
+    setDropHint(null);
+    setBreadcrumbDropHover(false);
+  };
+
+  const computeDropMode = (
+    e: React.DragEvent,
+    target: Bookmark,
+    sourceId: string,
+  ): "before" | "after" | "inside" => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+    if (target.type === "folder") {
+      const source = bookmarks.find((b) => b.id === sourceId);
+      const canDropInside =
+        sourceId !== target.id &&
+        !(source?.type === "folder" && isDescendantFolder(bookmarks, target.id, sourceId));
+      if (canDropInside && relX >= 0.2 && relX <= 0.8) {
+        return "inside";
+      }
+    }
+    return relX > 0.5 ? "before" : "after";
+  };
+
+  const handleDragStart = (e: React.DragEvent, itemId: string) => {
+    if (searchQuery) return;
+    e.dataTransfer.effectAllowed = "move";
+    try {
+      e.dataTransfer.setData("text/plain", itemId);
+    } catch {}
+    setDraggedId(itemId);
+  };
+
+  const handleDragOver = (e: React.DragEvent, target: Bookmark) => {
+    if (searchQuery || !draggedId || draggedId === target.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const mode = computeDropMode(e, target, draggedId);
+    if (!dropHint || dropHint.targetId !== target.id || dropHint.mode !== mode) {
+      setDropHint({ targetId: target.id, mode });
     }
   };
 
-  const handleDragStart = (index: number) => {
-    // Dragging disabled while searching
-    if (searchQuery) return;
-    setDraggedIndex(index);
-  };
-
-  const handleDragOver = (e: React.DragEvent, index: number) => {
+  const handleDrop = (e: React.DragEvent, target: Bookmark) => {
     e.preventDefault();
-    if (searchQuery || draggedIndex === null || draggedIndex === index) return;
-
-    const visibleBookmarks = [...displayedBookmarks];
-    const item = visibleBookmarks.splice(draggedIndex, 1)[0];
-    visibleBookmarks.splice(index, 0, item);
-
-    // We need to merge the reordered visible items back into the main bookmarks array
-    // This logic assumes we are just reordering within the same folder
-    const otherBookmarks = bookmarks.filter(
-      (b) => b.parentId !== currentFolderId,
-    );
-    setBookmarks([...otherBookmarks, ...visibleBookmarks]);
-    setDraggedIndex(index);
+    e.stopPropagation();
+    if (searchQuery || !draggedId || draggedId === target.id) {
+      resetDrag();
+      return;
+    }
+    const mode = computeDropMode(e, target, draggedId);
+    if (mode === "inside" && target.type === "folder") {
+      setBookmarks(moveBookmarkToFolder(draggedId, target.id));
+    } else {
+      setBookmarks(
+        reorderBookmarksInFolder(currentFolderId, draggedId, target.id, mode === "after"),
+      );
+    }
+    resetDrag();
   };
 
   const isEmoji = (str: string) =>
@@ -909,7 +446,25 @@ const BookmarkGrid: React.FC = () => {
         <div className="flex items-center gap-1 text-[11px] text-text-muted px-1">
           <button
             onClick={() => setCurrentFolderId(null)}
-            className="hover:text-primary flex items-center gap-1"
+            onDragOver={(e) => {
+              if (!draggedId) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              setBreadcrumbDropHover(true);
+            }}
+            onDragLeave={() => setBreadcrumbDropHover(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (draggedId) {
+                setBookmarks(moveBookmarkToFolder(draggedId, null));
+              }
+              resetDrag();
+            }}
+            className={`hover:text-primary flex items-center gap-1 px-1.5 py-0.5 rounded-lg transition-colors ${
+              breadcrumbDropHover
+                ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-500"
+                : ""
+            }`}
           >
             <Home size={9} /> خانه
           </button>
@@ -923,87 +478,115 @@ const BookmarkGrid: React.FC = () => {
       {/* Grid */}
       <div className="flex-1 overflow-y-auto custom-scrollbar overflow-x-hidden p-1">
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 pb-4 animate-in fade-in duration-200">
-          {displayedBookmarks.map((b, index) => (
-            <div
-              key={b.id}
-              draggable={!searchQuery}
-              onDragStart={() => handleDragStart(index)}
-              onDragOver={(e) => handleDragOver(e, index)}
-              onDragEnd={() => setDraggedIndex(null)}
-              onClick={() => {
-                if (b.type === "folder") {
-                  enterFolder(b.id);
-                } else {
-                  recordClick(b.id);
-                  if (b.url) trackSiteVisit(b.title, b.url);
-                  window.open(b.url, "_blank");
-                }
-              }}
-              className={`group relative flex flex-col items-center justify-center p-2.5 bg-surface hover:bg-card-hover rounded-2xl border border-border transition-all transform hover:-translate-y-0.5 shadow-theme-sm text-center cursor-pointer min-h-[78px] ${draggedIndex === index ? "opacity-30 scale-95" : "opacity-100"} ${menuOpenId === b.id ? "z-[60]" : "z-10 hover:z-20"}`}
-            >
-              {/* 3-Dots Compact Actions Menu */}
+          {displayedBookmarks.map((b) => {
+            const isDragging = draggedId === b.id;
+            const activeDropMode = dropHint?.targetId === b.id ? dropHint.mode : null;
+            return (
               <div
-                className={`absolute top-1 left-1 z-30 transition-opacity ${menuOpenId === b.id ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}`}
-                onClick={(e) => e.stopPropagation()}
+                key={b.id}
+                draggable={!searchQuery}
+                onDragStart={(e) => handleDragStart(e, b.id)}
+                onDragOver={(e) => handleDragOver(e, b)}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    if (dropHint?.targetId === b.id) setDropHint(null);
+                  }
+                }}
+                onDrop={(e) => handleDrop(e, b)}
+                onDragEnd={resetDrag}
+                onClick={() => {
+                  if (Date.now() - dragEndedAtRef.current < 160) return;
+                  if (b.type === "folder") {
+                    enterFolder(b.id);
+                  } else {
+                    recordClick(b.id);
+                    if (b.url) trackSiteVisit(b.title, b.url);
+                    window.open(b.url, "_blank");
+                  }
+                }}
+                className={`group relative flex flex-col items-center justify-center p-2.5 bg-surface hover:bg-card-hover rounded-2xl border border-border transition-all transform hover:-translate-y-0.5 shadow-theme-sm text-center cursor-grab active:cursor-grabbing min-h-[78px] ${
+                  isDragging ? "opacity-35 scale-95" : "opacity-100"
+                } ${
+                  activeDropMode === "inside"
+                    ? "ring-2 ring-amber-500 scale-[1.04] bg-amber-50 dark:bg-amber-500/20"
+                    : ""
+                } ${menuOpenId === b.id ? "z-[60]" : "z-10 hover:z-20"}`}
               >
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setMenuOpenId(menuOpenId === b.id ? null : b.id);
-                  }}
-                  className="p-1 text-text-muted hover:text-text-primary hover:bg-card-hover rounded-full transition-all focus:outline-none outline-none focus:ring-0 no-glass"
-                  title="گزینه‌ها"
-                >
-                  <MoreVertical size={13} />
-                </button>
-                {menuOpenId === b.id && (
-                  <div
-                    className="absolute left-0 mt-1 w-24 rounded-xl shadow-theme-lg py-1 z-50 animate-in fade-in zoom-in-95 duration-100 outline-none custom-dropdown"
-                  >
-                    <div
-                      role="button"
-                      tabIndex={-1}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpenId(null);
-                        openEdit(b, e);
-                      }}
-                      className="w-full text-right px-2.5 py-1.5 hover:bg-card-hover text-[10px] text-text-secondary hover:text-text-primary transition-colors flex items-center gap-1.5 font-bold cursor-pointer outline-none focus:outline-none select-none"
-                    >
-                      <Edit2 size={10} />
-                      <span>ویرایش</span>
-                    </div>
-                    <div
-                      role="button"
-                      tabIndex={-1}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpenId(null);
-                        removeBookmark(b.id, e);
-                      }}
-                      className="w-full text-right px-2.5 py-1.5 hover:bg-card-hover text-[10px] text-danger hover:text-danger/90 transition-colors flex items-center gap-1.5 font-bold cursor-pointer outline-none focus:outline-none select-none"
-                    >
-                      <Trash2 size={10} />
-                      <span>حذف</span>
-                    </div>
-                  </div>
+                {activeDropMode === "before" && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 bottom-2 -right-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                  />
                 )}
-              </div>
+                {activeDropMode === "after" && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 bottom-2 -left-1.5 w-1 rounded-full bg-indigo-500 pointer-events-none"
+                  />
+                )}
+                {/* 3-Dots Compact Actions Menu */}
+                <div
+                  className={`absolute top-1 left-1 z-30 transition-opacity ${menuOpenId === b.id ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpenId(menuOpenId === b.id ? null : b.id);
+                    }}
+                    className="p-1 text-text-muted hover:text-text-primary hover:bg-card-hover rounded-full transition-all focus:outline-none outline-none focus:ring-0 no-glass"
+                    title="گزینه‌ها"
+                  >
+                    <MoreVertical size={13} />
+                  </button>
+                  {menuOpenId === b.id && (
+                    <div
+                      className="absolute left-0 mt-1 w-24 rounded-xl shadow-theme-lg py-1 z-50 animate-in fade-in zoom-in-95 duration-100 outline-none custom-dropdown"
+                    >
+                      <div
+                        role="button"
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMenuOpenId(null);
+                          openEdit(b, e);
+                        }}
+                        className="w-full text-right px-2.5 py-1.5 hover:bg-card-hover text-[10px] text-text-secondary hover:text-text-primary transition-colors flex items-center gap-1.5 font-bold cursor-pointer outline-none focus:outline-none select-none"
+                      >
+                        <Edit2 size={10} />
+                        <span>ویرایش</span>
+                      </div>
+                      <div
+                        role="button"
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMenuOpenId(null);
+                          removeBookmark(b.id, e);
+                        }}
+                        className="w-full text-right px-2.5 py-1.5 hover:bg-card-hover text-[10px] text-danger hover:text-danger/90 transition-colors flex items-center gap-1.5 font-bold cursor-pointer outline-none focus:outline-none select-none"
+                      >
+                        <Trash2 size={10} />
+                        <span>حذف</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-              <div className="w-9 h-9 mb-1.5 flex items-center justify-center">
-                {renderIcon(b)}
-              </div>
-              <span
-                className="text-[9.5px] md:text-[10px] font-bold truncate w-full px-1.5 leading-normal opacity-90 group-hover:opacity-100 text-text-primary transition-opacity"
-                title={b.title}
-              >
-                {b.title}
-              </span>
-              {b.type === "folder" && (
-                <span className="absolute bottom-1 right-1.5 text-[8px] text-text-muted opacity-50 flex items-center gap-0.5">
-                  <Folder size={7} />
+                <div className="w-9 h-9 mb-1.5 flex items-center justify-center pointer-events-none">
+                  {renderIcon(b)}
+                </div>
+                <span
+                  className="text-[9.5px] md:text-[10px] font-bold truncate w-full px-1.5 leading-normal opacity-90 group-hover:opacity-100 text-text-primary transition-opacity pointer-events-none"
+                  title={b.title}
+                >
+                  {activeDropMode === "inside" ? "انتقال" : b.title}
                 </span>
-              )}
+                {b.type === "folder" && (
+                  <span className="absolute bottom-1 right-1.5 text-[8px] text-text-muted opacity-50 flex items-center gap-0.5 pointer-events-none">
+                    <Folder size={7} />
+                  </span>
+                )}
 
               {/* Parent Hint in Search Results */}
               {searchQuery && b.parentId && (
@@ -1014,8 +597,9 @@ const BookmarkGrid: React.FC = () => {
                   ...
                 </span>
               )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
 
           {/* Add Button */}
           <button
@@ -1133,6 +717,43 @@ const BookmarkGrid: React.FC = () => {
                     {editMode ? "ذخیره تغییرات" : "افزودن"}
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {confirmDeleteItem &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setConfirmDeleteItem(null);
+            }}
+          >
+            <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-full max-w-xs rounded-3xl border border-slate-200 dark:border-white/15 shadow-2xl p-5 space-y-4 text-right">
+              <div className="space-y-1">
+                <h3 className="text-sm font-black">حذف {confirmDeleteItem.type === "folder" ? "پوشه" : "بوکمارک"}</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  آیا از حذف «{confirmDeleteItem.title}» مطمئن هستید؟
+                  {confirmDeleteItem.type === "folder" ? " تمام لینک‌های داخل این پوشه نیز حذف می‌شوند." : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={executeDeleteBookmark}
+                  className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  حذف
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteItem(null)}
+                  className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-white text-xs font-bold cursor-pointer"
+                >
+                  انصراف
+                </button>
               </div>
             </div>
           </div>,

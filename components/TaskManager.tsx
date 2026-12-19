@@ -247,7 +247,7 @@ const TaskManager: React.FC<TaskManagerProps> = ({ compact = false }) => {
       {/* Tasks List */}
       <div
         className={`flex-1 overflow-y-auto custom-scrollbar space-y-1.5 pr-0.5 ${
-          compact ? 'max-h-[245px]' : ''
+          compact ? 'max-h-[145px]' : ''
         }`}
       >
         {filteredTasks.length === 0 ? (

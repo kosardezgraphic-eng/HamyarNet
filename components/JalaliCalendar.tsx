@@ -468,14 +468,16 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
     <div
       dir="rtl"
       className={`w-full font-[Vazirmatn] text-slate-900 dark:text-white ${
-        compact ? 'flex flex-col gap-2.5' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 h-full'
+        compact
+          ? 'grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch'
+          : 'grid grid-cols-1 lg:grid-cols-12 gap-5 h-full'
       }`}
     >
       {/* Left/Top Column: Circular Calendar Grid */}
       <div
         className={`flex flex-col ${
           compact
-            ? 'gap-2'
+            ? 'sm:col-span-7 gap-1.5 justify-center'
             : 'lg:col-span-7 p-4 md:p-5 rounded-3xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 gap-3.5'
         }`}
       >
@@ -517,7 +519,17 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
               <RefreshCw size={10} className={syncLoading ? 'animate-spin' : ''} />
               <span>{isSyncedLive ? 'تقویم ایرانی' : 'تقویم'}</span>
             </button>
-            <a href="https://www.persian-calendar.com/" target="_blank" rel="noreferrer" title="منبع مناسبت‌ها و تاریخ قمری" className="text-[9px] text-slate-400 hover:text-indigo-500 whitespace-nowrap">منبع</a>
+            {!compact && (
+              <a
+                href="https://www.persian-calendar.com/"
+                target="_blank"
+                rel="noreferrer"
+                title="منبع مناسبت‌ها و تاریخ قمری"
+                className="text-[9px] text-slate-400 hover:text-indigo-500 whitespace-nowrap shrink-0"
+              >
+                منبع
+              </a>
+            )}
 
             <button
               type="button"
@@ -544,9 +556,9 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
         </div>
 
         {/* Circular Day Cells Grid */}
-        <div className={`grid grid-cols-7 ${compact ? 'gap-1' : 'gap-2'} place-items-center`}>
+        <div className={`grid grid-cols-7 ${compact ? 'gap-y-1 gap-x-0.5' : 'gap-2'} place-items-center`}>
           {Array.from({ length: firstDayOffset }).map((_, i) => (
-            <div key={`empty-${i}`} className="w-full aspect-square max-w-[46px]" />
+            <div key={`empty-${i}`} className={`w-full aspect-square ${compact ? 'max-w-[29px]' : 'max-w-[46px]'}`} />
           ))}
 
           {Array.from({ length: daysCount }, (_, i) => i + 1).map((day) => {
@@ -566,7 +578,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
                     : `${toPersianDigits(day)} ${MONTH_NAMES[currentMonth - 1]}`
                 }
                 className={`relative w-full aspect-square ${
-                  compact ? 'max-w-[34px]' : 'max-w-[52px]'
+                  compact ? 'max-w-[29px]' : 'max-w-[52px]'
                 } rounded-full flex flex-col items-center justify-center transition-all cursor-pointer select-none ${
                   isSelected
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-2 ring-indigo-300 dark:ring-indigo-400/50 scale-105'
@@ -579,7 +591,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
               >
                 <span
                   className={`${
-                    compact ? 'text-[11px]' : 'text-xs md:text-sm'
+                    compact ? 'text-[10.5px]' : 'text-xs md:text-sm'
                   } font-extrabold leading-none tabular-nums`}
                 >
                   {toPersianDigits(day)}
@@ -626,42 +638,59 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
 
       {/* Right/Bottom Column: Selected Day Inspector + Occasions + Add Personal Event */}
       <div
-        className={`flex flex-col ${
+        className={`flex flex-col min-w-0 ${
           compact
-            ? 'rounded-2xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/75 dark:border-white/10 p-2.5 gap-2'
+            ? 'sm:col-span-5 rounded-2xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/75 dark:border-white/10 p-2.5 gap-2'
             : 'lg:col-span-5 p-4 md:p-5 rounded-3xl bg-slate-50/90 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 gap-3.5 overflow-y-auto custom-scrollbar'
         }`}
       >
         {/* Selected Day Header (Shamsi + Hijri + Gregorian) */}
-        <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-white/10">
+        <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               <CalendarDays size={compact ? 13 : 16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span className={`${compact ? 'text-xs' : 'text-sm md:text-base'} font-black truncate`}>
-                {selectedJalaliInfo.dayName} {toPersianDigits(selectedDay)} {MONTH_NAMES[currentMonth - 1]}{' '}
-                {toPersianDigits(currentYear)}
+              <span className={`${compact ? 'text-[11px]' : 'text-sm md:text-base'} font-black truncate`}>
+                {selectedJalaliInfo.dayName} {toPersianDigits(selectedDay)} {MONTH_NAMES[currentMonth - 1]}
+                {!compact ? ` ${toPersianDigits(currentYear)}` : ''}
               </span>
-              {selectedMeta.isHoliday && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300 text-[9px] font-black shrink-0">
-                  تعطیل
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] md:text-[11px] text-slate-500 dark:text-slate-400">
+              {hijriFormatted && (
+                <span className="font-bold text-indigo-700 dark:text-indigo-300 tabular-nums">
+                  {hijriFormatted}
                 </span>
               )}
+              {selectedMeta.isHoliday && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-extrabold text-rose-600 dark:text-rose-400">تعطیل</span>
+                </>
+              )}
+              {!compact && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono" dir="ltr">
+                    {gregorianFormatted}
+                  </span>
+                </>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[10px] md:text-[11px] text-slate-500 dark:text-slate-400">
-              {hijriFormatted && <span className="font-bold text-indigo-700 dark:text-indigo-300">{hijriFormatted} قمری</span>}
-              <span className="font-mono" dir="ltr">
+            {compact && (
+              <div className="text-[10px] font-mono text-slate-400 dark:text-slate-500 mt-0.5 text-right" dir="ltr">
                 {gregorianFormatted}
-              </span>
-            </div>
+              </div>
+            )}
           </div>
 
           <button
             type="button"
             onClick={openNewEventForm}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] md:text-[11px] font-extrabold shadow-sm cursor-pointer shrink-0 whitespace-nowrap"
+            className={`flex items-center gap-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-sm cursor-pointer shrink-0 whitespace-nowrap ${
+              compact ? 'px-2.5 py-1 text-[10px]' : 'px-2.5 py-1.5 text-[11px]'
+            }`}
           >
             <Plus size={12} />
-            <span>ثبت رویداد</span>
+            <span>{compact ? 'رویداد' : 'ثبت رویداد'}</span>
           </button>
         </div>
 
@@ -726,7 +755,7 @@ const JalaliCalendar: React.FC<JalaliCalendarProps> = ({ compact = false }) => {
         )}
 
         {/* Day Details Scrollable Area */}
-        <div className={`space-y-2 overflow-y-auto custom-scrollbar ${compact ? 'max-h-[92px]' : 'flex-1'}`}>
+        <div className={`space-y-1.5 overflow-y-auto custom-scrollbar ${compact ? 'flex-1 max-h-[138px]' : 'flex-1'}`}>
           {/* Synced Persian Calendar occasions */}
           {selectedMeta.occasions.length > 0 && (
             <div className="space-y-1">
