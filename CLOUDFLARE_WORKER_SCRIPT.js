@@ -37,7 +37,7 @@ export default {
           {
             status: "online",
             service: "HamyarNet Cloudflare AI Worker",
-            version: "2.6.0",
+            version: "2.6.1",
             timestamp: new Date().toISOString(),
             directAiEnabled: Boolean(env && env.GEMINI_API_KEY),
             message:
@@ -71,8 +71,18 @@ export default {
           env &&
           env.GEMINI_API_KEY))
     ) {
+      const redactSecrets = (msg) =>
+        String(msg || "")
+          .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]")
+          .replace(/AQ\.[A-Za-z0-9._-]{10,}/g, "[REDACTED]")
+          .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+
       try {
-        if (!env || !env.GEMINI_API_KEY || !String(env.GEMINI_API_KEY).trim()) {
+        const cleanApiKey = String(env?.GEMINI_API_KEY || "")
+          .trim()
+          .replace(/^["']|["']$/g, "");
+
+        if (!cleanApiKey) {
           return new Response(
             JSON.stringify({
               error:
@@ -123,7 +133,7 @@ export default {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-goog-api-key": String(env.GEMINI_API_KEY).trim(),
+              "x-goog-api-key": cleanApiKey,
             },
             body: JSON.stringify({
               systemInstruction: {
@@ -140,10 +150,9 @@ export default {
 
         const geminiJson = await geminiResp.json().catch(() => ({}));
         if (!geminiResp.ok) {
-          const rawErr = String(geminiJson?.error?.message || "خطا از سمت سرویس جمنای");
-          const safeErr = rawErr
-            .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]")
-            .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+          const safeErr = redactSecrets(
+            geminiJson?.error?.message || "خطا از سمت سرویس جمنای"
+          );
           const isAuthErr =
             geminiResp.status === 403 ||
             (geminiResp.status === 400 && /key/i.test(safeErr)) ||
@@ -151,8 +160,11 @@ export default {
           return new Response(
             JSON.stringify({
               error: isAuthErr
-                ? "کلید GEMINI_API_KEY در ورکر کلادفلر نامعتبر یا مسدود شده است. لطفاً کلید معتبر جدید را در Settings > Variables and Secrets کلادفلر جایگزین کنید."
+                ? "کلید GEMINI_API_KEY در ورکر کلادفلر نامعتبر یا مسدود شده است. لطفاً کلید معتبر را در Settings > Variables and Secrets کلادفلر بررسی کنید."
                 : safeErr,
+              details: safeErr,
+              reason: geminiJson?.error?.details?.[0]?.reason || "",
+              status: geminiResp.status,
             }),
             {
               status: geminiResp.status,
@@ -188,10 +200,8 @@ export default {
           }
         );
       } catch (cfErr) {
-        const safeErr = String(cfErr?.message || "Cloudflare AI error")
-          .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]");
         return new Response(
-          JSON.stringify({ error: safeErr }),
+          JSON.stringify({ error: redactSecrets(cfErr?.message || "Cloudflare AI error") }),
           {
             status: 500,
             headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },

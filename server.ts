@@ -1431,6 +1431,7 @@ async function startServer() {
       const rawErrMsg = chatError?.message || String(chatError);
       const errMsg = rawErrMsg
         .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]")
+        .replace(/AQ\.[A-Za-z0-9._-]{10,}/g, "[REDACTED]")
         .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
       const isLeakedOrAuth =
         errMsg.includes("leaked") ||
