@@ -28,6 +28,7 @@ import {
   moveBookmarkToFolder,
   reorderBookmarksInFolder,
   saveUnifiedBookmarks,
+  updateQuickBookmark,
 } from "../utils/bookmarksStore";
 
 const BookmarkGrid: React.FC = () => {
@@ -66,6 +67,7 @@ const BookmarkGrid: React.FC = () => {
     url: "",
     icon: "",
     type: "link" as "link" | "folder",
+    parentId: null as string | null,
   });
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{
@@ -169,7 +171,14 @@ const BookmarkGrid: React.FC = () => {
 
   const openAdd = () => {
     setEditMode(false);
-    setFormData({ title: "", url: "", icon: "", type: "link" });
+    setTargetId(null);
+    setFormData({
+      title: "",
+      url: "",
+      icon: "",
+      type: "link",
+      parentId: searchQuery ? null : currentFolderId,
+    });
     setShowModal(true);
   };
 
@@ -182,6 +191,7 @@ const BookmarkGrid: React.FC = () => {
       url: b.url || "",
       icon: b.icon || "",
       type: b.type,
+      parentId: b.parentId ?? null,
     });
     setShowModal(true);
   };
@@ -198,37 +208,35 @@ const BookmarkGrid: React.FC = () => {
   };
 
   const saveBookmark = () => {
-    if (!formData.title) return;
-    if (formData.type === "link" && !formData.url) return;
+    if (!formData.title.trim()) return;
+    if (formData.type === "link" && !formData.url.trim()) return;
 
-    let finalUrl = formData.url;
-    if (formData.type === "link" && finalUrl && !finalUrl.startsWith("http")) {
+    let finalUrl = formData.url.trim();
+    if (formData.type === "link" && finalUrl && !/^https?:\/\//i.test(finalUrl)) {
       finalUrl = `https://${finalUrl}`;
     }
 
     if (editMode && targetId) {
-      updateBookmarks(
-        bookmarks.map((b) =>
-          b.id === targetId
-            ? {
-                ...b,
-                title: formData.title,
-                url: finalUrl,
-                icon: formData.icon,
-                type: formData.type,
-              }
-            : b,
-        ),
-      );
+      try {
+        const next = updateQuickBookmark(targetId, {
+          title: formData.title,
+          url: formData.type === "link" ? finalUrl : undefined,
+          icon: formData.icon,
+          parentId: formData.parentId,
+        });
+        setBookmarks(next);
+      } catch {
+        return;
+      }
     } else {
       const nb: Bookmark = {
         id: `bm_${Date.now()}`,
-        title: formData.title,
+        title: formData.title.trim(),
         url: formData.type === "link" ? finalUrl : undefined,
         icon: formData.icon,
         isCustom: true,
         type: formData.type,
-        parentId: searchQuery ? null : currentFolderId, // If adding while searching, add to root
+        parentId: formData.parentId,
       };
       updateBookmarks([nb, ...bookmarks]);
     }
@@ -707,6 +715,38 @@ const BookmarkGrid: React.FC = () => {
                       onChange={handleFileUpload}
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="text-xs opacity-70 mb-1 block pr-1">
+                    {formData.type === "folder" ? "مکان پوشه" : "پوشه مقصد"}
+                  </label>
+                  <select
+                    value={formData.parentId ?? ""}
+                    onChange={(e) =>
+                      setFormData({ ...formData, parentId: e.target.value || null })
+                    }
+                    className="w-full bg-surface-secondary border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-primary text-sm transition-colors text-text-primary"
+                  >
+                    <option value="">ریشه (نمایش در صفحه خانه)</option>
+                    {bookmarks
+                      .filter(
+                        (f) =>
+                          f.type === "folder" &&
+                          f.id !== targetId &&
+                          !(
+                            editMode &&
+                            targetId &&
+                            formData.type === "folder" &&
+                            isDescendantFolder(bookmarks, f.id, targetId)
+                          ),
+                      )
+                      .map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.title}
+                        </option>
+                      ))}
+                  </select>
                 </div>
 
                 <div className="pt-2">

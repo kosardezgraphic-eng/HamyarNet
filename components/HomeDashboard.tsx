@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -14,6 +15,7 @@ import {
   ListTodo,
   MessageSquareText,
   Mic,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -50,6 +52,7 @@ import {
   removeBookmarkCascade,
   reorderBookmarksInFolder,
   reorderHomeBookmarks,
+  updateQuickBookmark,
 } from '../utils/bookmarksStore';
 
 export interface FeaturedNewsItem {
@@ -155,6 +158,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [now, setNow] = useState(new Date());
   const [allBookmarks, setAllBookmarks] = useState<Bookmark[]>(loadUnifiedBookmarks);
   const [showAdd, setShowAdd] = useState(false);
+  const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
   const [addType, setAddType] = useState<'link' | 'folder'>('link');
   const [addTargetFolderId, setAddTargetFolderId] = useState<string | null>(null);
   const [bmTitle, setBmTitle] = useState('');
@@ -172,10 +176,13 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [moveOutHover, setMoveOutHover] = useState(false);
   const dragEndedAtRef = useRef(0);
 
-  // Popular Sites popup state
+  // Popular Sites popup & collapsible shutter state
   const [showAllPopular, setShowAllPopular] = useState(false);
   const [popularSearch, setPopularSearch] = useState('');
   const [popularCategory, setPopularCategory] = useState<'همه' | PopularSiteCategory>('همه');
+  const [openShutter, setOpenShutter] = useState<'popular' | 'bookmarks' | null>(null);
+  const popularShutterRef = useRef<HTMLElement>(null);
+  const bookmarksShutterRef = useRef<HTMLElement>(null);
 
   // Bento Card 3-Tab state (Calendar default | Tasks | Notes) & floating corner round quick drawers
   const [widgetTab, setWidgetTab] = useState<'calendar' | 'tasks' | 'notes'>('calendar');
@@ -207,12 +214,31 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (searchWrapRef.current && !searchWrapRef.current.contains(target)) {
         setShowSearchDropdown(false);
+      }
+      if (
+        popularShutterRef.current &&
+        !popularShutterRef.current.contains(target) &&
+        bookmarksShutterRef.current &&
+        !bookmarksShutterRef.current.contains(target)
+      ) {
+        setOpenShutter(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSearchDropdown(false);
+        setOpenShutter(null);
       }
     };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -275,12 +301,44 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
       .slice(0, 5);
   }, [frequentSites, searchTerm]);
 
+  const dropdownRecentSearches = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return searchHistory;
+    const matches = searchHistory.filter((item) => item.toLowerCase().includes(q));
+    const others = searchHistory.filter((item) => !item.toLowerCase().includes(q));
+    return [...matches, ...others].slice(0, 5);
+  }, [searchHistory, searchTerm]);
+
+  const removeSearchHistoryItem = (itemToRemove: string) => {
+    const updated = searchHistory.filter((item) => item !== itemToRemove);
+    setSearchHistory(updated);
+    try {
+      if (updated.length > 0) {
+        localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+      } else {
+        localStorage.removeItem(SEARCH_HISTORY_KEY);
+      }
+    } catch {}
+  };
+
   const jalali = toJalali(now);
   const formattedJalaliDate = `${jalali.dayName} ${toPersianDigits(jalali.jd)} ${jalali.monthName} ${toPersianDigits(jalali.jy)}`;
   const hours = toPersianDigits(String(now.getHours()).padStart(2, '0'));
   const minutes = toPersianDigits(String(now.getMinutes()).padStart(2, '0'));
 
-  const homeBookmarks = useMemo(() => getHomeBookmarks(allBookmarks, 8), [allBookmarks]);
+  const allExpandedHomeBookmarks = useMemo(
+    () => getHomeBookmarks(allBookmarks, 48),
+    [allBookmarks]
+  );
+  const homeBookmarks = useMemo(
+    () => allExpandedHomeBookmarks.slice(0, 8),
+    [allExpandedHomeBookmarks]
+  );
+  const extraHomeBookmarks = useMemo(
+    () => allExpandedHomeBookmarks.slice(8),
+    [allExpandedHomeBookmarks]
+  );
+  const extraPopularSites = useMemo(() => POPULAR_SITES.slice(4), []);
   const totalLinkBookmarksCount = useMemo(
     () => allBookmarks.filter((b) => b.type === 'link' && Boolean(b.url)).length,
     [allBookmarks]
@@ -314,6 +372,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   }, [popularCategory, popularSearch]);
 
   const openAddModal = (type: 'link' | 'folder' = 'link', targetFolderId: string | null = null) => {
+    setEditingBookmarkId(null);
     setAddType(type);
     setAddTargetFolderId(targetFolderId);
     setBmTitle('');
@@ -321,11 +380,30 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
     setShowAdd(true);
   };
 
+  const openEditBookmarkModal = (item: Bookmark, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setEditingBookmarkId(item.id);
+    setAddType(item.type);
+    setAddTargetFolderId(item.parentId ?? null);
+    setBmTitle(item.title);
+    setBmUrl(item.url || '');
+    setShowAdd(true);
+  };
+
   const handleAddBookmark = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bmTitle.trim()) return;
     try {
-      if (addType === 'folder') {
+      if (editingBookmarkId) {
+        if (addType === 'link' && !bmUrl.trim()) return;
+        const next = updateQuickBookmark(editingBookmarkId, {
+          title: bmTitle,
+          url: addType === 'link' ? bmUrl : undefined,
+          parentId: addTargetFolderId,
+        });
+        setAllBookmarks(next);
+      } else if (addType === 'folder') {
         const next = addQuickFolder(bmTitle, addTargetFolderId);
         setAllBookmarks(next);
       } else {
@@ -333,6 +411,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
         const next = addQuickBookmark(bmTitle, bmUrl, addTargetFolderId);
         setAllBookmarks(next);
       }
+      setEditingBookmarkId(null);
       setBmTitle('');
       setBmUrl('');
       setShowAdd(false);
@@ -515,7 +594,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const hasDropdownContent =
     searchTerm.trim().length === 0
       ? frequentSites.length > 0 || searchHistory.length > 0
-      : matchingFrequentSites.length > 0 || suggestions.length > 0;
+      : matchingFrequentSites.length > 0 || suggestions.length > 0 || searchHistory.length > 0;
 
   return (
     <div className="w-full max-w-[1260px] mx-auto flex flex-col items-center justify-between gap-2.5 md:gap-3" dir="rtl">
@@ -646,6 +725,57 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       ))}
                     </ul>
                   )}
+
+                  {dropdownRecentSearches.length > 0 && (
+                    <div className="px-3 pt-2 pb-1 border-t border-slate-100 dark:border-white/10">
+                      <div className="flex items-center justify-between px-2 pb-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        <span className="flex items-center gap-1.5">
+                          <History size={12} /> جست‌وجوهای اخیر
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchHistory([]);
+                            localStorage.removeItem(SEARCH_HISTORY_KEY);
+                          }}
+                          className="text-rose-500 hover:underline cursor-pointer"
+                        >
+                          پاک کردن
+                        </button>
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        {dropdownRecentSearches.map((item, idx) => (
+                          <div
+                            key={`${item}-${idx}`}
+                            className="group flex items-center justify-between gap-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 px-2.5 py-1.5 transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchTerm(item);
+                                executeSearch(item);
+                              }}
+                              className="flex-1 flex items-center gap-2.5 min-w-0 text-xs font-medium text-slate-700 dark:text-slate-200 text-right cursor-pointer"
+                            >
+                              <Clock size={12} className="text-slate-400 shrink-0" />
+                              <span className="truncate">{item}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeSearchHistoryItem(item);
+                              }}
+                              aria-label="حذف از تاریخچه"
+                              className="p-1 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="p-3.5 space-y-3">
@@ -723,18 +853,33 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                         {searchHistory.map((item, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => {
-                              setSearchTerm(item);
-                              executeSearch(item);
-                            }}
-                            className="w-full px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 text-right cursor-pointer"
+                          <div
+                            key={`${item}-${idx}`}
+                            className="group flex items-center justify-between gap-1 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 px-2.5 py-1.5 transition-colors"
                           >
-                            <Clock size={12} className="text-slate-400 shrink-0" />
-                            <span className="truncate">{item}</span>
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchTerm(item);
+                                executeSearch(item);
+                              }}
+                              className="flex-1 flex items-center gap-2 min-w-0 text-xs font-medium text-slate-700 dark:text-slate-200 text-right cursor-pointer"
+                            >
+                              <Clock size={12} className="text-slate-400 shrink-0" />
+                              <span className="truncate">{item}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeSearchHistoryItem(item);
+                              }}
+                              aria-label="حذف از تاریخچه"
+                              className="p-1 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -748,8 +893,13 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
       {/* Bento Grid: Row 1 (Popular Sites 4 items / 4 cols + Unified Bookmarks 8 items / 8 cols) */}
       <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* Card 1: Popular Sites (4 visible + popup modal for all) */}
-        <section className="lg:col-span-4 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col justify-between">
+        {/* Card 1: Popular Sites (4 visible + collapsible shutter + popup modal for all) */}
+        <section
+          ref={popularShutterRef}
+          className={`relative lg:col-span-4 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col justify-between ${
+            openShutter === 'popular' ? 'z-[60]' : 'z-30'
+          }`}
+        >
           <div className="flex items-center justify-between mb-2.5 gap-2">
             <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
               <Flame size={17} className="text-orange-500 fill-orange-500/80" />
@@ -758,6 +908,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => {
+                setOpenShutter(null);
                 setPopularSearch('');
                 setPopularCategory('همه');
                 setShowAllPopular(true);
@@ -777,6 +928,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     key={site.id}
                     type="button"
                     onClick={() => {
+                      setOpenShutter(null);
                       setFrequentSites(trackSiteVisit(site.title, site.url));
                       onOpenNewsTab();
                     }}
@@ -820,10 +972,88 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
               );
             })}
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setOpenShutter((prev) => (prev === 'popular' ? null : 'popular'))
+            }
+            aria-expanded={openShutter === 'popular'}
+            className="w-full mt-2 pt-1.5 border-t border-slate-200/65 dark:border-white/10 flex items-center justify-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+          >
+            <span>
+              {openShutter === 'popular'
+                ? 'بستن'
+                : `بیشتر (${toPersianDigits(extraPopularSites.length)})`}
+            </span>
+            <ChevronDown
+              size={14}
+              className={`transition-transform duration-150 ${
+                openShutter === 'popular' ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {/* Popular Sites Collapsible Shutter Dropdown */}
+          {openShutter === 'popular' && (
+            <div className="absolute top-full right-0 left-0 mt-2 rounded-[22px] p-3 bg-white/96 dark:bg-slate-900/96 backdrop-blur-2xl border border-slate-200/90 dark:border-white/15 shadow-[0_22px_54px_rgba(15,23,42,0.24)] flex flex-col gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="max-h-[290px] overflow-y-auto custom-scrollbar grid grid-cols-4 gap-2 pl-0.5">
+                {extraPopularSites.map((site) => (
+                  <a
+                    key={`shutter-${site.id}`}
+                    href={site.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      setFrequentSites(trackSiteVisit(site.title, site.url));
+                      setOpenShutter(null);
+                    }}
+                    className="group flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-slate-50/90 hover:bg-indigo-50/80 dark:bg-white/5 dark:hover:bg-white/12 border border-slate-200/75 dark:border-white/10 transition-colors no-underline min-h-[72px]"
+                    title={site.title}
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 overflow-hidden">
+                      <SiteFavicon
+                        url={site.url}
+                        title={site.title}
+                        className="w-6 h-6 rounded-lg object-contain"
+                        fallbackClassName="w-6 h-6 rounded-lg text-[10px] font-black text-white"
+                      />
+                    </div>
+                    <span className="text-[10.5px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
+                      {site.title}
+                    </span>
+                  </a>
+                ))}
+              </div>
+              <div className="pt-2 border-t border-slate-200/75 dark:border-white/10 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                  {toPersianDigits(extraPopularSites.length)} سایت دیگر
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenShutter(null);
+                    setPopularSearch('');
+                    setPopularCategory('همه');
+                    setShowAllPopular(true);
+                  }}
+                  className="inline-flex items-center gap-0.5 font-bold text-indigo-600 dark:text-indigo-300 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>مشاهده همه و ویجت‌ها</span>
+                  <ChevronLeft size={13} />
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* Card 2: My Bookmarks (8 items unified with Sites tab) */}
-        <section className="lg:col-span-8 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col justify-between">
+        {/* Card 2: My Bookmarks (8 items + collapsible shutter unified with Sites tab) */}
+        <section
+          ref={bookmarksShutterRef}
+          className={`relative lg:col-span-8 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col justify-between ${
+            openShutter === 'bookmarks' ? 'z-[60]' : 'z-30'
+          }`}
+        >
           <div className="flex items-center justify-between mb-2.5 gap-2">
             <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
               <Star size={17} className="text-amber-400 fill-amber-400" />
@@ -911,6 +1141,20 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     <span
                       role="button"
                       tabIndex={0}
+                      onClick={(e) => openEditBookmarkModal(item, e)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          openEditBookmarkModal(item, e as unknown as React.MouseEvent);
+                        }
+                      }}
+                      aria-label="ویرایش پوشه"
+                      className="absolute top-1 right-1 p-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                    >
+                      <Pencil size={10} />
+                    </span>
+                    <span
+                      role="button"
+                      tabIndex={0}
                       onClick={(e) => handleDeleteBookmark(item, e)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -974,6 +1218,14 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   )}
                   <button
                     type="button"
+                    onClick={(e) => openEditBookmarkModal(item, e)}
+                    aria-label="ویرایش بوکمارک"
+                    className="absolute top-1 right-1 p-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                  >
+                    <Pencil size={10} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={(e) => handleDeleteBookmark(item, e)}
                     aria-label="حذف بوکمارک"
                     className="absolute top-1 left-1 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
@@ -1009,6 +1261,206 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 </button>
               ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setOpenShutter((prev) => (prev === 'bookmarks' ? null : 'bookmarks'))
+            }
+            aria-expanded={openShutter === 'bookmarks'}
+            className="w-full mt-2 pt-1.5 border-t border-slate-200/65 dark:border-white/10 flex items-center justify-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+          >
+            <span>
+              {openShutter === 'bookmarks'
+                ? 'بستن'
+                : `بیشتر${extraHomeBookmarks.length > 0 ? ` (${toPersianDigits(extraHomeBookmarks.length)})` : ''}`}
+            </span>
+            <ChevronDown
+              size={14}
+              className={`transition-transform duration-150 ${
+                openShutter === 'bookmarks' ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {/* My Bookmarks Collapsible Shutter Dropdown */}
+          {openShutter === 'bookmarks' && (
+            <div className="absolute top-full right-0 left-0 mt-2 rounded-[22px] p-3 bg-white/96 dark:bg-slate-900/96 backdrop-blur-2xl border border-slate-200/90 dark:border-white/15 shadow-[0_22px_54px_rgba(15,23,42,0.24)] flex flex-col gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150">
+              {extraHomeBookmarks.length === 0 ? (
+                <div className="py-5 text-center space-y-2">
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    هنوز بوکمارک بیشتری ثبت نشده است.
+                  </p>
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenShutter(null);
+                        openAddModal('link', null);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <Plus size={13} />
+                      <span>افزودن بوکمارک</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenShutter(null);
+                        openAddModal('folder', null);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      <FolderPlus size={13} />
+                      <span>پوشه جدید</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="max-h-[290px] overflow-y-auto custom-scrollbar grid grid-cols-4 sm:grid-cols-8 gap-2 pl-0.5">
+                  {extraHomeBookmarks.map((item) => {
+                    if (item.type === 'folder') {
+                      const count = getFolderDirectCount(allBookmarks, item.id);
+                      return (
+                        <button
+                          key={`bm-shutter-${item.id}`}
+                          type="button"
+                          onClick={() => {
+                            setOpenShutter(null);
+                            setActiveFolderId(item.id);
+                          }}
+                          className="group relative flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-amber-50/80 hover:bg-amber-50 dark:bg-amber-500/10 dark:hover:bg-amber-500/15 border border-amber-200/75 dark:border-amber-400/20 transition-all cursor-pointer min-h-[72px]"
+                          title={`${item.title} (${toPersianDigits(count)} مورد)`}
+                        >
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              setOpenShutter(null);
+                              openEditBookmarkModal(item, e);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                setOpenShutter(null);
+                                openEditBookmarkModal(item, e as unknown as React.MouseEvent);
+                              }
+                            }}
+                            aria-label="ویرایش پوشه"
+                            className="absolute top-1 right-1 p-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Pencil size={10} />
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              setOpenShutter(null);
+                              handleDeleteBookmark(item, e);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                setOpenShutter(null);
+                                handleDeleteBookmark(item, e as unknown as React.MouseEvent);
+                              }
+                            }}
+                            aria-label="حذف پوشه"
+                            className="absolute top-1 left-1 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Trash2 size={10} />
+                          </span>
+                          <div className="w-9 h-9 rounded-xl bg-amber-100/90 dark:bg-amber-500/20 flex items-center justify-center">
+                            <Folder size={20} className="text-amber-600 dark:text-amber-300 fill-amber-400/40" />
+                          </div>
+                          <span className="text-[10.5px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
+                            {item.title}
+                          </span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <a
+                        key={`bm-shutter-${item.id}`}
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          recordBookmarkClick(item.id);
+                          if (item.url) setFrequentSites(trackSiteVisit(item.title, item.url));
+                          setOpenShutter(null);
+                        }}
+                        className="group relative flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-slate-50/90 hover:bg-indigo-50/80 dark:bg-white/5 dark:hover:bg-white/12 border border-slate-200/75 dark:border-white/10 transition-colors no-underline min-h-[72px]"
+                        title={item.title}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            setOpenShutter(null);
+                            openEditBookmarkModal(item, e);
+                          }}
+                          aria-label="ویرایش بوکمارک"
+                          className="absolute top-1 right-1 p-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                        >
+                          <Pencil size={10} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteBookmark(item, e)}
+                          aria-label="حذف بوکمارک"
+                          className="absolute top-1 left-1 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
+                        >
+                          <Trash2 size={10} />
+                        </button>
+                        <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center p-1 overflow-hidden">
+                          <SiteFavicon
+                            url={item.url}
+                            title={item.title}
+                            customIcon={item.icon}
+                            className="w-6 h-6 rounded-lg object-contain"
+                            fallbackClassName="w-6 h-6 rounded-lg text-[10px] font-black text-white"
+                          />
+                        </div>
+                        <span className="text-[10.5px] font-bold text-[#1e2952] dark:text-slate-100 truncate max-w-full">
+                          {item.title}
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="pt-2 border-t border-slate-200/75 dark:border-white/10 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                  {extraHomeBookmarks.length > 0
+                    ? `${toPersianDigits(extraHomeBookmarks.length)} مورد دیگر`
+                    : `${toPersianDigits(totalLinkBookmarksCount)} لینک`}
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenShutter(null);
+                      openAddModal('link', null);
+                    }}
+                    className="inline-flex items-center gap-1 font-bold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus size={13} />
+                    <span>افزودن</span>
+                  </button>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-white/20">·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenShutter(null);
+                      onOpenSites();
+                    }}
+                    className="inline-flex items-center gap-0.5 font-bold text-indigo-600 dark:text-indigo-300 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>مدیریت همه</span>
+                    <ChevronLeft size={13} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 
@@ -1418,6 +1870,20 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           <span
                             role="button"
                             tabIndex={0}
+                            onClick={(e) => openEditBookmarkModal(child, e)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                openEditBookmarkModal(child, e as unknown as React.MouseEvent);
+                              }
+                            }}
+                            aria-label="ویرایش زیرپوشه"
+                            className="absolute top-1.5 right-1.5 p-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Pencil size={11} />
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
                             onClick={(e) => handleDeleteBookmark(child, e)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
@@ -1481,6 +1947,14 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         )}
                         <button
                           type="button"
+                          onClick={(e) => openEditBookmarkModal(child, e)}
+                          aria-label="ویرایش بوکمارک"
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 opacity-0 group-hover:opacity-100 hover:bg-indigo-600 hover:text-white transition-all cursor-pointer"
+                        >
+                          <Pencil size={11} />
+                        </button>
+                        <button
+                          type="button"
                           onClick={(e) => handleDeleteBookmark(child, e)}
                           aria-label="حذف بوکمارک"
                           className="absolute top-1.5 left-1.5 p-1 rounded-full bg-rose-500/10 text-rose-500 opacity-0 group-hover:opacity-100 hover:bg-rose-500 hover:text-white transition-all cursor-pointer"
@@ -1509,12 +1983,15 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
       )}
 
-      {/* Quick Add Bookmark / Folder Modal */}
+      {/* Quick Add / Edit Bookmark / Folder Modal */}
       {showAdd && (
         <div
           className="fixed inset-0 z-[900] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-md"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowAdd(false);
+            if (e.target === e.currentTarget) {
+              setShowAdd(false);
+              setEditingBookmarkId(null);
+            }
           }}
         >
           <form
@@ -1523,7 +2000,10 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
           >
             <button
               type="button"
-              onClick={() => setShowAdd(false)}
+              onClick={() => {
+                setShowAdd(false);
+                setEditingBookmarkId(null);
+              }}
               aria-label="بستن"
               className="absolute top-4 left-4 p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 cursor-pointer"
             >
@@ -1537,44 +2017,60 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     : 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300'
                 }`}
               >
-                {addType === 'folder' ? <FolderPlus size={20} /> : <BookmarkPlus size={20} />}
+                {editingBookmarkId ? (
+                  <Pencil size={18} />
+                ) : addType === 'folder' ? (
+                  <FolderPlus size={20} />
+                ) : (
+                  <BookmarkPlus size={20} />
+                )}
               </div>
               <div>
                 <h3 className="text-base font-black">
-                  {addType === 'folder' ? 'ثبت پوشه جدید' : 'افزودن بوکمارک شخصی'}
+                  {editingBookmarkId
+                    ? addType === 'folder'
+                      ? 'ویرایش پوشه'
+                      : 'ویرایش بوکمارک'
+                    : addType === 'folder'
+                    ? 'ثبت پوشه جدید'
+                    : 'افزودن بوکمارک شخصی'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {addType === 'folder'
+                  {editingBookmarkId
+                    ? 'عنوان، آدرس یا پوشه مقصد را تغییر دهید.'
+                    : addType === 'folder'
                     ? 'لینک‌های خود را در پوشه دسته‌بندی کنید.'
                     : 'سایت دلخواه خود را برای دسترسی سریع اضافه کنید.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
-              <button
-                type="button"
-                onClick={() => setAddType('link')}
-                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  addType === 'link'
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
-                }`}
-              >
-                بوکمارک
-              </button>
-              <button
-                type="button"
-                onClick={() => setAddType('folder')}
-                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  addType === 'folder'
-                    ? 'bg-amber-500 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
-                }`}
-              >
-                پوشه
-              </button>
-            </div>
+            {!editingBookmarkId && (
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setAddType('link')}
+                  className={`flex-1 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    addType === 'link'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
+                  }`}
+                >
+                  بوکمارک
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddType('folder')}
+                  className={`flex-1 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    addType === 'folder'
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
+                  }`}
+                >
+                  پوشه
+                </button>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
@@ -1618,11 +2114,21 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100"
               >
                 <option value="">ریشه (نمایش در صفحه خانه)</option>
-                {allFolders.map((folder) => (
-                  <option key={folder.id} value={folder.id}>
-                    {folder.title}
-                  </option>
-                ))}
+                {allFolders
+                  .filter(
+                    (folder) =>
+                      folder.id !== editingBookmarkId &&
+                      !(
+                        editingBookmarkId &&
+                        addType === 'folder' &&
+                        isDescendantFolder(allBookmarks, folder.id, editingBookmarkId)
+                      )
+                  )
+                  .map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.title}
+                    </option>
+                  ))}
               </select>
             </div>
 
@@ -1634,8 +2140,20 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/25'
               }`}
             >
-              <span>{addType === 'folder' ? 'ایجاد پوشه' : 'ذخیره بوکمارک'}</span>
-              {addType === 'folder' ? <FolderPlus size={15} /> : <ExternalLink size={14} />}
+              <span>
+                {editingBookmarkId
+                  ? 'ذخیره تغییرات'
+                  : addType === 'folder'
+                  ? 'ایجاد پوشه'
+                  : 'ذخیره بوکمارک'}
+              </span>
+              {editingBookmarkId ? (
+                <Pencil size={14} />
+              ) : addType === 'folder' ? (
+                <FolderPlus size={15} />
+              ) : (
+                <ExternalLink size={14} />
+              )}
             </button>
           </form>
         </div>

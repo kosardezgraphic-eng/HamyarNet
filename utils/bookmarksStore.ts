@@ -323,6 +323,66 @@ export const isDescendantFolder = (
   return false;
 };
 
+export const updateQuickBookmark = (
+  id: string,
+  patch: { title: string; url?: string; icon?: string; parentId?: string | null }
+): Bookmark[] => {
+  const current = loadUnifiedBookmarks();
+  const existing = current.find((b) => b.id === id);
+  if (!existing) return current;
+
+  const cleanTitle = patch.title.trim();
+  if (!cleanTitle) return current;
+
+  let nextUrl = existing.url;
+  if (existing.type === 'link' && patch.url !== undefined) {
+    let normalized = patch.url.trim();
+    if (!normalized) return current;
+    if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`;
+    nextUrl = new URL(normalized).href;
+  }
+
+  let nextParentId = existing.parentId;
+  if (patch.parentId !== undefined) {
+    const candidate = patch.parentId;
+    if (candidate === null) {
+      nextParentId = null;
+    } else if (
+      candidate !== id &&
+      current.some((b) => b.id === candidate && b.type === 'folder') &&
+      !(existing.type === 'folder' && isDescendantFolder(current, candidate, id))
+    ) {
+      nextParentId = candidate;
+    }
+  }
+
+  const next = current.map((b) =>
+    b.id === id
+      ? {
+          ...b,
+          title: cleanTitle,
+          url: existing.type === 'link' ? nextUrl : undefined,
+          icon: patch.icon !== undefined ? patch.icon : b.icon,
+          parentId: nextParentId,
+        }
+      : b
+  );
+
+  if (existing.parentId !== nextParentId) {
+    const order = readHomeOrder();
+    if (order.length > 0) {
+      if (nextParentId === null) {
+        saveHomeOrder([id, ...order.filter((itemId) => itemId !== id)]);
+      } else {
+        saveHomeOrder(order.filter((itemId) => itemId !== id));
+      }
+    }
+  }
+
+  saveUnifiedBookmarks(next);
+  return next;
+};
+
 export const moveBookmarkToFolder = (
   itemId: string,
   targetFolderId: string | null
