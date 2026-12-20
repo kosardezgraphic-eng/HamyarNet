@@ -269,37 +269,58 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
       let data: any = null;
       let serverAuthError = '';
 
-      const isPackagedApp =
+      const isStaticOrExtension =
         typeof window !== 'undefined' &&
         (window.location.protocol === 'file:' ||
-          window.location.protocol === 'chrome-extension:');
-      const primaryChatEndpoint = isPackagedApp
-        ? `${getTargetBaseUrl()}/api/chat`
-        : '/api/chat';
+          window.location.protocol === 'chrome-extension:' ||
+          window.location.hostname.endsWith('.github.io'));
 
-      // 1) Primary path: always try the app server /api/chat directly first
-      // (do not let a stale cafenet_backend_blocked flag skip the live backend).
-      try {
-        const response = await fetch(primaryChatEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        if (contentType.includes('application/json')) {
-          const json = await response.json().catch(() => null);
-          if (response.ok && json?.text) {
-            data = json;
-            resetBackendStatusCache();
-          } else if (json?.error) {
-            serverAuthError = json.error;
+      const tryDirectWorkerAi = async () => {
+        if (!activeWorkerUrl) return;
+        try {
+          const cfRes = await fetch(`${activeWorkerUrl}/cf-ai`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const ct = (cfRes.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('application/json')) {
+            const cfJson = await cfRes.json().catch(() => null);
+            if (cfRes.ok && cfJson?.text) {
+              data = cfJson;
+            } else if (cfJson?.error && !cfRes.ok) {
+              serverAuthError = cfJson.error;
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      };
 
-      // 2) Failover A: Proxy backend /api/chat through Cloudflare Worker (x-target)
-      if (!data?.text && !serverAuthError && activeWorkerUrl) {
+      const tryBackendChat = async () => {
+        const primaryChatEndpoint = isStaticOrExtension
+          ? `${getTargetBaseUrl()}/api/chat`
+          : '/api/chat';
+        try {
+          const response = await fetch(primaryChatEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (contentType.includes('application/json')) {
+            const json = await response.json().catch(() => null);
+            if (response.ok && json?.text) {
+              data = json;
+              if (!isStaticOrExtension) resetBackendStatusCache();
+            } else if (json?.error) {
+              serverAuthError = json.error;
+            }
+          }
+        } catch {}
+      };
+
+      const tryProxiedBackendChat = async () => {
+        if (!activeWorkerUrl) return;
         try {
           const targetBase = getTargetBaseUrl();
           const workerBackendRes = await fetch(`${activeWorkerUrl}/api/chat`, {
@@ -322,32 +343,27 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
             }
           }
         } catch {}
-      }
+      };
 
-      // 3) Failover B: Standalone Worker AI endpoint (/cf-ai) when configured on Cloudflare
-      if (!data?.text && !serverAuthError && activeWorkerUrl) {
-        try {
-          const cfRes = await fetch(`${activeWorkerUrl}/cf-ai`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const ct = (cfRes.headers.get('content-type') || '').toLowerCase();
-          if (ct.includes('application/json')) {
-            const cfJson = await cfRes.json().catch(() => null);
-            if (cfRes.ok && cfJson?.text) {
-              data = cfJson;
-            } else if (cfJson?.error && !cfRes.ok) {
-              serverAuthError = cfJson.error;
-            }
-          }
-        } catch {}
+      if (isStaticOrExtension) {
+        // Chrome extension / GitHub Pages on Windows has no local Node server:
+        // call Cloudflare Worker standalone /cf-ai directly first.
+        await tryDirectWorkerAi();
+        if (!data?.text && !serverAuthError) await tryProxiedBackendChat();
+        if (!data?.text && !serverAuthError) await tryBackendChat();
+      } else {
+        // Hosted/dev server mode: call same-origin /api/chat first.
+        await tryBackendChat();
+        if (!data?.text && !serverAuthError) await tryProxiedBackendChat();
+        if (!data?.text && !serverAuthError) await tryDirectWorkerAi();
       }
 
       if (!data?.text) {
         throw new Error(
           serverAuthError ||
-            'پاسخی از جمنای از طریق ورکر کلادفلر دریافت نشد. اتصال داخلی سرویس هوش مصنوعی را بررسی کنید.'
+            (isStaticOrExtension
+              ? 'پاسخی از ورکر کلادفلر دریافت نشد. اسکریپت ورکر (CLOUDFLARE_WORKER_SCRIPT.js) را روی کلادفلر به‌روزرسانی کرده و کلید GEMINI_API_KEY را در Variables and Secrets کلادفلر ثبت کنید.'
+              : 'پاسخی از جمنای از طریق ورکر کلادفلر دریافت نشد. اتصال داخلی سرویس هوش مصنوعی را بررسی کنید.')
         );
       }
 

@@ -72,10 +72,11 @@ export default {
           env.GEMINI_API_KEY))
     ) {
       try {
-        if (!env || !env.GEMINI_API_KEY) {
+        if (!env || !env.GEMINI_API_KEY || !String(env.GEMINI_API_KEY).trim()) {
           return new Response(
             JSON.stringify({
-              error: "متغیر GEMINI_API_KEY در تنظیمات ورکر کلادفلر تعریف نشده است.",
+              error:
+                "متغیر GEMINI_API_KEY در بخش Settings > Variables and Secrets ورکر کلادفلر تعریف نشده است.",
             }),
             {
               status: 500,
@@ -117,12 +118,13 @@ export default {
         contents.push({ role: "user", parts: userParts });
 
         const geminiResp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-            env.GEMINI_API_KEY.trim()
-          )}`,
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": String(env.GEMINI_API_KEY).trim(),
+            },
             body: JSON.stringify({
               systemInstruction: {
                 parts: [
@@ -136,11 +138,21 @@ export default {
           }
         );
 
-        const geminiJson = await geminiResp.json();
+        const geminiJson = await geminiResp.json().catch(() => ({}));
         if (!geminiResp.ok) {
+          const rawErr = String(geminiJson?.error?.message || "خطا از سمت سرویس جمنای");
+          const safeErr = rawErr
+            .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]")
+            .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+          const isAuthErr =
+            geminiResp.status === 403 ||
+            (geminiResp.status === 400 && /key/i.test(safeErr)) ||
+            /leaked|API_KEY_INVALID|API key|PERMISSION_DENIED/i.test(safeErr);
           return new Response(
             JSON.stringify({
-              error: geminiJson?.error?.message || "خطا از سمت سرویس جمنای",
+              error: isAuthErr
+                ? "کلید GEMINI_API_KEY در ورکر کلادفلر نامعتبر یا مسدود شده است. لطفاً کلید معتبر جدید را در Settings > Variables and Secrets کلادفلر جایگزین کنید."
+                : safeErr,
             }),
             {
               status: geminiResp.status,
@@ -155,6 +167,16 @@ export default {
             .join("")
             .trim() || "";
 
+        if (!text) {
+          return new Response(
+            JSON.stringify({ error: "پاسخ متنی از مدل جمنای دریافت نشد." }),
+            {
+              status: 502,
+              headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+            }
+          );
+        }
+
         return new Response(
           JSON.stringify({
             text,
@@ -166,8 +188,10 @@ export default {
           }
         );
       } catch (cfErr) {
+        const safeErr = String(cfErr?.message || "Cloudflare AI error")
+          .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]");
         return new Response(
-          JSON.stringify({ error: cfErr?.message || "Cloudflare AI error" }),
+          JSON.stringify({ error: safeErr }),
           {
             status: 500,
             headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
