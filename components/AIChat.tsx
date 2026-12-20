@@ -19,8 +19,8 @@ import {
 import {
   checkWorkerHealth,
   getProxyUrl,
-  getResilientApiUrl,
   getTargetBaseUrl,
+  resetBackendStatusCache,
   type WorkerHealthResult,
 } from '../utils/resilientApi';
 import SiteFavicon from './SiteFavicon';
@@ -269,16 +269,18 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
       let data: any = null;
       let serverAuthError = '';
 
-      // 1) Primary path: app server /api/chat -> Cloudflare Worker -> Gemini
-      try {
-        let chatEndpoint = '/api/chat';
-        try {
-          chatEndpoint = getResilientApiUrl('/api/chat');
-        } catch {
-          chatEndpoint = `${activeWorkerUrl}/api/chat`;
-        }
+      const isPackagedApp =
+        typeof window !== 'undefined' &&
+        (window.location.protocol === 'file:' ||
+          window.location.protocol === 'chrome-extension:');
+      const primaryChatEndpoint = isPackagedApp
+        ? `${getTargetBaseUrl()}/api/chat`
+        : '/api/chat';
 
-        const response = await fetch(chatEndpoint, {
+      // 1) Primary path: always try the app server /api/chat directly first
+      // (do not let a stale cafenet_backend_blocked flag skip the live backend).
+      try {
+        const response = await fetch(primaryChatEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -289,13 +291,14 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
           const json = await response.json().catch(() => null);
           if (response.ok && json?.text) {
             data = json;
+            resetBackendStatusCache();
           } else if (json?.error) {
             serverAuthError = json.error;
           }
         }
       } catch {}
 
-      // 2) Failover A: Proxy backend /api/chat directly through Cloudflare Worker (x-target)
+      // 2) Failover A: Proxy backend /api/chat through Cloudflare Worker (x-target)
       if (!data?.text && !serverAuthError && activeWorkerUrl) {
         try {
           const targetBase = getTargetBaseUrl();
@@ -321,8 +324,8 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
         } catch {}
       }
 
-      // 3) Failover B: Standalone Worker AI endpoint (/cf-ai) when GEMINI_API_KEY is configured on Cloudflare
-      if (!data?.text && activeWorkerUrl) {
+      // 3) Failover B: Standalone Worker AI endpoint (/cf-ai) when configured on Cloudflare
+      if (!data?.text && !serverAuthError && activeWorkerUrl) {
         try {
           const cfRes = await fetch(`${activeWorkerUrl}/cf-ai`, {
             method: 'POST',
@@ -334,6 +337,8 @@ const AIChat: React.FC<AIChatProps> = ({ onBackHome }) => {
             const cfJson = await cfRes.json().catch(() => null);
             if (cfRes.ok && cfJson?.text) {
               data = cfJson;
+            } else if (cfJson?.error && !cfRes.ok) {
+              serverAuthError = cfJson.error;
             }
           }
         } catch {}
