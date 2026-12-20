@@ -1428,16 +1428,24 @@ async function startServer() {
       });
     } catch (chatError: any) {
       console.error("Gemini Chat via Cloudflare Worker error:", chatError);
-      const errMsg = chatError?.message || String(chatError);
+      const rawErrMsg = chatError?.message || String(chatError);
+      const errMsg = rawErrMsg
+        .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]")
+        .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
       const isLeakedOrAuth =
         errMsg.includes("leaked") ||
         errMsg.includes("API key") ||
+        errMsg.includes("API_KEY_INVALID") ||
         errMsg.includes("PERMISSION_DENIED") ||
-        chatError?.status === 403;
+        chatError?.status === 403 ||
+        (chatError?.status === 400 && /key/i.test(errMsg));
 
-      return res.status(chatError?.status === 403 ? 403 : 500).json({
+      const statusCode =
+        chatError?.status === 403 ? 403 : chatError?.status === 400 ? 400 : 500;
+
+      return res.status(statusCode).json({
         error: isLeakedOrAuth
-          ? "ارتباط با ورکر کلادفلر برقرار شد، اما کلید API جمنای روی سرور نامعتبر یا مسدود شده است. لطفاً کلید معتبر را در بخش Secrets (GEMINI_API_KEY) جایگزین کنید."
+          ? "ارتباط با ورکر کلادفلر برقرار شد، اما کلید API جمنای روی سرور نامعتبر یا مسدود شده است. لطفاً کلید معتبر جدید را در بخش Settings > Secrets با نام GEMINI_API_KEY جایگزین کنید."
           : `خطا در ارتباط با هوش مصنوعی از طریق ورکر کلادفلر: ${errMsg}`,
         details: errMsg,
       });

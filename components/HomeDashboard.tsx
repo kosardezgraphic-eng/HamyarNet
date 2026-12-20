@@ -181,8 +181,17 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [popularSearch, setPopularSearch] = useState('');
   const [popularCategory, setPopularCategory] = useState<'همه' | PopularSiteCategory>('همه');
   const [openShutter, setOpenShutter] = useState<'popular' | 'bookmarks' | null>(null);
+  const [lastOpenShutter, setLastOpenShutter] = useState<'popular' | 'bookmarks'>('popular');
   const popularShutterRef = useRef<HTMLElement>(null);
   const bookmarksShutterRef = useRef<HTMLElement>(null);
+
+  const toggleShutter = (id: 'popular' | 'bookmarks') => {
+    setOpenShutter((prev) => {
+      if (prev === id) return null;
+      setLastOpenShutter(id);
+      return id;
+    });
+  };
 
   // Bento Card 3-Tab state (Calendar default | Tasks | Notes) & floating corner round quick drawers
   const [widgetTab, setWidgetTab] = useState<'calendar' | 'tasks' | 'notes'>('calendar');
@@ -892,17 +901,50 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
       </div>
 
       {/* Bento Grid: Row 1 (Popular Sites 4 items / 4 cols + Unified Bookmarks 8 items / 8 cols) */}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-        {/* Card 1: Popular Sites (4 visible + smooth inline expansion inside card + popup modal) */}
-        <section
-          ref={popularShutterRef}
-          className="relative lg:col-span-4 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col transition-shadow duration-300"
+      <div className="relative z-30 w-full grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        {/* Card 1: Popular Sites (4 visible + smooth overlay expansion inside same card) */}
+        <div
+          className={`relative lg:col-span-4 ${
+            openShutter === 'popular' || (openShutter === null && lastOpenShutter === 'popular')
+              ? 'z-20'
+              : 'z-10'
+          }`}
         >
-          <div className="flex items-center justify-between mb-2.5 gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
-              <Flame size={17} className="text-orange-500 fill-orange-500/80" />
-              <span>سایت‌های پرطرفدار</span>
-            </h2>
+          {/* Invisible spacer reserves exact collapsed height so Row 2 never shifts */}
+          <div
+            aria-hidden="true"
+            className="invisible pointer-events-none select-none rounded-[24px] p-3.5 md:px-4 md:py-3.5 border border-transparent flex flex-col"
+          >
+            <div className="flex items-center justify-between mb-2.5 gap-2">
+              <span className="flex items-center gap-2 text-sm font-black">
+                <span className="h-[17px] w-[17px] inline-block" />
+                <span>&nbsp;</span>
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              <div className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 border border-transparent min-h-[76px]">
+                <div className="w-10 h-10" />
+                <span className="text-[11px] font-bold">&nbsp;</span>
+              </div>
+            </div>
+            <div className="mt-2 pt-1.5 border-t border-transparent text-[11px] font-bold">
+              &nbsp;
+            </div>
+          </div>
+
+          <section
+            ref={popularShutterRef}
+            className={`absolute inset-x-0 top-0 rounded-[24px] p-3.5 md:px-4 md:py-3.5 backdrop-blur-2xl border flex flex-col transition-[background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              openShutter === 'popular'
+                ? 'bg-white/95 dark:bg-slate-900/95 border-white dark:border-white/25 shadow-[0_24px_60px_rgba(15,23,42,0.28)]'
+                : 'bg-white/70 dark:bg-slate-900/72 border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)]'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2.5 gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
+                <Flame size={17} className="text-orange-500 fill-orange-500/80" />
+                <span>سایت‌های پرطرفدار</span>
+              </h2>
             <button
               type="button"
               onClick={() => {
@@ -1018,9 +1060,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <button
             type="button"
-            onClick={() =>
-              setOpenShutter((prev) => (prev === 'popular' ? null : 'popular'))
-            }
+            onClick={() => toggleShutter('popular')}
             aria-expanded={openShutter === 'popular'}
             className="w-full mt-2 pt-1.5 border-t border-slate-200/65 dark:border-white/10 flex items-center justify-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
           >
@@ -1036,18 +1076,57 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
               }`}
             />
           </button>
-        </section>
+          </section>
+        </div>
 
-        {/* Card 2: My Bookmarks (8 visible + smooth inline expansion inside card, unified with Sites tab) */}
-        <section
-          ref={bookmarksShutterRef}
-          className="relative lg:col-span-8 rounded-[24px] p-3.5 md:px-4 md:py-3.5 bg-white/70 dark:bg-slate-900/72 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)] flex flex-col transition-shadow duration-300"
+        {/* Card 2: My Bookmarks (8 visible + smooth overlay expansion inside same card, unified with Sites tab) */}
+        <div
+          className={`relative lg:col-span-8 ${
+            openShutter === 'bookmarks' || (openShutter === null && lastOpenShutter === 'bookmarks')
+              ? 'z-20'
+              : 'z-10'
+          }`}
         >
-          <div className="flex items-center justify-between mb-2.5 gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
-              <Star size={17} className="text-amber-400 fill-amber-400" />
-              <span>بوکمارک‌های من</span>
-            </h2>
+          {/* Invisible spacer reserves exact collapsed height across mobile & desktop so Row 2 never shifts */}
+          <div
+            aria-hidden="true"
+            className="invisible pointer-events-none select-none rounded-[24px] p-3.5 md:px-4 md:py-3.5 border border-transparent flex flex-col"
+          >
+            <div className="flex items-center justify-between mb-2.5 gap-2">
+              <span className="flex items-center gap-2 text-sm font-black">
+                <span className="h-[17px] w-[17px] inline-block" />
+                <span>&nbsp;</span>
+              </span>
+            </div>
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={`bm-spacer-${idx}`}
+                  className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 border border-transparent min-h-[76px]"
+                >
+                  <div className="w-10 h-10" />
+                  <span className="text-[11px] font-bold">&nbsp;</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 pt-1.5 border-t border-transparent text-[11px] font-bold">
+              &nbsp;
+            </div>
+          </div>
+
+          <section
+            ref={bookmarksShutterRef}
+            className={`absolute inset-x-0 top-0 rounded-[24px] p-3.5 md:px-4 md:py-3.5 backdrop-blur-2xl border flex flex-col transition-[background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              openShutter === 'bookmarks'
+                ? 'bg-white/95 dark:bg-slate-900/95 border-white dark:border-white/25 shadow-[0_24px_60px_rgba(15,23,42,0.28)]'
+                : 'bg-white/70 dark:bg-slate-900/72 border-white/85 dark:border-white/15 shadow-[0_12px_32px_rgba(31,41,82,0.11)]'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2.5 gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-black text-[#172144] dark:text-white whitespace-nowrap shrink-0">
+                <Star size={17} className="text-amber-400 fill-amber-400" />
+                <span>بوکمارک‌های من</span>
+              </h2>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
@@ -1398,9 +1477,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <button
             type="button"
-            onClick={() =>
-              setOpenShutter((prev) => (prev === 'bookmarks' ? null : 'bookmarks'))
-            }
+            onClick={() => toggleShutter('bookmarks')}
             aria-expanded={openShutter === 'bookmarks'}
             className="w-full mt-2 pt-1.5 border-t border-slate-200/65 dark:border-white/10 flex items-center justify-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
           >
@@ -1416,7 +1493,8 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
               }`}
             />
           </button>
-        </section>
+          </section>
+        </div>
       </div>
 
       {/* Bento Grid: Row 2 (Compact 2-Col Calendar/Tasks/Notes 7 cols + Merged Compact AI Section 5 cols) */}
