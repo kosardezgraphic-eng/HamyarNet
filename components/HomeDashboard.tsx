@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import SimpleWeatherWidget from './SimpleWeatherWidget';
+import PrayerTimesPill from './PrayerTimesPill';
 import SiteFavicon from './SiteFavicon';
 import JalaliCalendar from './JalaliCalendar';
 import TaskManager from './TaskManager';
@@ -620,8 +621,9 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <Clock size={24} strokeWidth={2.2} className="text-[#1f2c5c] dark:text-indigo-300 mt-0.5" />
         </div>
 
-        <div>
+        <div className="relative z-50 flex flex-wrap items-center justify-center gap-2">
           <SimpleWeatherWidget compactPill />
+          <PrayerTimesPill />
         </div>
 
         {/* Google Search Pill Bar */}

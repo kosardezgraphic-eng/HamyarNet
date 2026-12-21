@@ -2,47 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Cloud, CloudRain, Sun, Wind, Droplets, MapPin, ChevronDown } from 'lucide-react';
 import { toPersianDigits } from '../utils/jalali';
 import { getResilientApiUrl, safeFetch } from '../utils/resilientApi';
-
-const CITY_COORDS: Record<string, { lat: number; lon: number }> = {
-  'آبادان': { lat: 30.33, lon: 48.30 },
-  'اراک': { lat: 34.09, lon: 49.69 },
-  'اردبیل': { lat: 38.25, lon: 48.30 },
-  'ارومیه': { lat: 37.55, lon: 45.07 },
-  'اصفهان': { lat: 32.65, lon: 51.67 },
-  'اهواز': { lat: 31.32, lon: 48.67 },
-  'ایلام': { lat: 33.64, lon: 46.42 },
-  'بجنورد': { lat: 37.47, lon: 57.33 },
-  'بندرعباس': { lat: 27.18, lon: 56.28 },
-  'بوشهر': { lat: 28.92, lon: 50.83 },
-  'بیرجند': { lat: 32.86, lon: 59.22 },
-  'تبریز': { lat: 38.08, lon: 46.29 },
-  'تهران': { lat: 35.69, lon: 51.39 },
-  'خرم‌آباد': { lat: 33.47, lon: 48.35 },
-  'دزفول': { lat: 32.38, lon: 48.40 },
-  'رشت': { lat: 37.28, lon: 49.59 },
-  'زاهدان': { lat: 29.49, lon: 60.85 },
-  'زنجان': { lat: 36.67, lon: 48.48 },
-  'ساری': { lat: 36.56, lon: 53.06 },
-  'سمنان': { lat: 35.58, lon: 53.39 },
-  'سنندج': { lat: 35.31, lon: 46.99 },
-  'شهرکرد': { lat: 32.33, lon: 50.86 },
-  'شیراز': { lat: 29.59, lon: 52.58 },
-  'قزوین': { lat: 36.27, lon: 50.00 },
-  'قشم': { lat: 26.96, lon: 56.27 },
-  'قم': { lat: 34.64, lon: 50.88 },
-  'کاشان': { lat: 33.99, lon: 51.44 },
-  'کرج': { lat: 35.84, lon: 50.94 },
-  'کرمان': { lat: 30.28, lon: 57.08 },
-  'کرمانشاه': { lat: 34.31, lon: 47.07 },
-  'کیش': { lat: 26.56, lon: 54.02 },
-  'گرگان': { lat: 36.84, lon: 54.43 },
-  'مشهد': { lat: 36.30, lon: 59.60 },
-  'همدان': { lat: 34.80, lon: 48.51 },
-  'یاسوج': { lat: 30.67, lon: 51.59 },
-  'یزد': { lat: 31.89, lon: 54.37 },
-};
-
-const CITY_LIST = Object.keys(CITY_COORDS).sort((a, b) => a.localeCompare(b, 'fa'));
+import {
+  CITY_LIST,
+  getSavedCity,
+  IRAN_CITIES,
+  saveSelectedCity,
+  WEATHER_CITY_UPDATED_EVENT,
+} from '../utils/prayerTimes';
 
 interface SimpleWeatherWidgetProps {
   embedded?: boolean;
@@ -50,15 +16,7 @@ interface SimpleWeatherWidgetProps {
 }
 
 const SimpleWeatherWidget: React.FC<SimpleWeatherWidgetProps> = ({ embedded = false, compactPill = false }) => {
-  const [cityName, setCityName] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('selected_weather_city');
-      if (saved && CITY_COORDS[saved]) {
-        return saved;
-      }
-    }
-    return 'تهران';
-  });
+  const [cityName, setCityName] = useState<string>(getSavedCity);
   const [weatherData, setWeatherData] = useState({
     temp: 25,
     condition: 'sunny',
@@ -75,14 +33,24 @@ const SimpleWeatherWidget: React.FC<SimpleWeatherWidgetProps> = ({ embedded = fa
         setDropdownOpen(false);
       }
     };
+    const handleCitySync = (e: Event) => {
+      const nextCity = (e as CustomEvent<string>).detail || getSavedCity();
+      if (nextCity && IRAN_CITIES[nextCity]) {
+        setCityName(nextCity);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener(WEATHER_CITY_UPDATED_EVENT, handleCitySync);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener(WEATHER_CITY_UPDATED_EVENT, handleCitySync);
+    };
   }, []);
 
   const fetchWeather = async (city: string) => {
     setWeatherData(prev => ({ ...prev, loading: true }));
     try {
-      const coords = CITY_COORDS[city] || CITY_COORDS['تهران'];
+      const coords = IRAN_CITIES[city] || IRAN_CITIES['تهران'];
       let data: any = null;
 
       let isBlocked = false;
@@ -150,9 +118,7 @@ const SimpleWeatherWidget: React.FC<SimpleWeatherWidgetProps> = ({ embedded = fa
   const selectCity = (name: string) => {
     setCityName(name);
     setDropdownOpen(false);
-    try {
-      localStorage.setItem('selected_weather_city', name);
-    } catch {}
+    saveSelectedCity(name);
   };
 
   const conditionLabel =
@@ -185,7 +151,7 @@ const SimpleWeatherWidget: React.FC<SimpleWeatherWidgetProps> = ({ embedded = fa
         <button
           type="button"
           onClick={() => setDropdownOpen(prev => !prev)}
-          className="inline-flex items-center gap-3 px-4 py-1.5 rounded-full bg-white/75 hover:bg-white/95 dark:bg-slate-900/70 dark:hover:bg-slate-900/90 backdrop-blur-xl border border-white/90 dark:border-white/15 shadow-[0_6px_22px_rgba(30,41,82,0.12)] transition-all text-slate-900 dark:text-white cursor-pointer"
+          className="inline-flex items-center gap-3 px-4 py-1.5 min-h-[46px] rounded-full bg-white/75 hover:bg-white/95 dark:bg-slate-900/70 dark:hover:bg-slate-900/90 backdrop-blur-xl border border-white/90 dark:border-white/15 shadow-[0_6px_22px_rgba(30,41,82,0.12)] transition-all text-slate-900 dark:text-white cursor-pointer"
           aria-expanded={dropdownOpen}
           title="تغییر شهر آب‌وهوا"
         >

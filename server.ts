@@ -275,6 +275,63 @@ async function startServer() {
     }
   });
 
+  // Server-side proxy for Aviny Prayer Times API (http://prayer.aviny.com/api/prayertimes/{code})
+  const prayerTimesCache = new Map<string, { data: any; expiresAt: number }>();
+
+  app.get("/api/prayer-times", async (req, res) => {
+    const rawCode = String(req.query.code || "1").trim();
+    if (!/^\d{1,5}$/.test(rawCode)) {
+      return res.status(400).json({ error: "Invalid city code" });
+    }
+
+    const cached = prayerTimesCache.get(rawCode);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("Cache-Control", "public, max-age=1800");
+      return res.json(cached.data);
+    }
+
+    try {
+      const avinyUrl = `http://prayer.aviny.com/api/prayertimes/${rawCode}`;
+      const response = await fetch(avinyUrl, {
+        headers: { "User-Agent": "HamyarNet-Server" },
+        signal: AbortSignal.timeout(7000),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Aviny API returned status ${response.status}`);
+      }
+
+      const raw = await response.json();
+      const payload = {
+        cityCode: Number(rawCode),
+        cityName: String(raw?.CityName || ""),
+        today: String(raw?.Today || ""),
+        todayQamari: String(raw?.TodayQamari || ""),
+        imsaak: String(raw?.Imsaak || ""),
+        sunrise: String(raw?.Sunrise || ""),
+        noon: String(raw?.Noon || ""),
+        sunset: String(raw?.Sunset || ""),
+        maghreb: String(raw?.Maghreb || ""),
+        midnight: String(raw?.Midnight || ""),
+      };
+
+      if (!payload.imsaak && !payload.noon) {
+        throw new Error("Unexpected response from Aviny API");
+      }
+
+      prayerTimesCache.set(rawCode, {
+        data: payload,
+        expiresAt: Date.now() + 30 * 60 * 1000,
+      });
+
+      res.setHeader("Cache-Control", "public, max-age=1800");
+      return res.json(payload);
+    } catch (err: any) {
+      console.error("Aviny prayer times proxy failed:", err?.message || err);
+      return res.status(502).json({ error: "خطا در دریافت اوقات شرعی از سرور آوینی" });
+    }
+  });
+
   // Resilient, zero-latency caching system for economic indicators & financial rates
   const INITIAL_MARKET_DATA = [
     { id: 'l-price_dollar_rl', name: 'دلار آمریکا', price: '۰', change: '۰٪', isHigh: false, type: 'currency' },
