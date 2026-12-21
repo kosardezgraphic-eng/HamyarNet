@@ -37,16 +37,17 @@ export default {
           {
             status: "online",
             service: "HamyarNet Cloudflare AI Worker",
-            version: "2.6.1",
+            version: "2.6.2",
             timestamp: new Date().toISOString(),
             directAiEnabled: Boolean(env && env.GEMINI_API_KEY),
             message:
-              "ورکر کلادفلر فعال است و درخواست‌های هوش مصنوعی جمنای و بک‌اند را مسیریابی می‌کند.",
+              "ورکر کلادفلر فعال است و درخواست‌های هوش مصنوعی جمنای، اوقات شرعی و بک‌اند را مسیریابی می‌کند.",
             supportedModes: [
               "Header-Based (x-target)",
               "Path-Appended (/https://target/path)",
               "Auto-Routing (/v1beta/* -> generativelanguage.googleapis.com)",
               "Standalone Worker AI (/cf-ai)",
+              "Aviny Prayer Times (/api/prayer-times?code=1)",
             ],
           },
           null,
@@ -60,6 +61,58 @@ export default {
           },
         }
       );
+    }
+
+    // 2.5. دریافت امن اوقات شرعی از سرویس رسمی آوینی (فقط کد عددی شهر مجاز است)
+    if (
+      request.method === "GET" &&
+      (url.pathname === "/api/prayer-times" || url.pathname === "/prayer-times")
+    ) {
+      const rawCode = String(url.searchParams.get("code") || "1").trim();
+      if (!/^\d{1,5}$/.test(rawCode)) {
+        return new Response(JSON.stringify({ error: "Invalid city code" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+        });
+      }
+      try {
+        const avinyResp = await fetch(`http://prayer.aviny.com/api/prayertimes/${rawCode}`, {
+          headers: { "User-Agent": "HamyarNet-Worker" },
+          cf: { cacheTtl: 1800, cacheEverything: true },
+        });
+        if (!avinyResp.ok) {
+          throw new Error(`Aviny returned HTTP ${avinyResp.status}`);
+        }
+        const raw = await avinyResp.json();
+        const payload = {
+          cityCode: Number(rawCode),
+          cityName: String(raw?.CityName || ""),
+          today: String(raw?.Today || ""),
+          todayQamari: String(raw?.TodayQamari || ""),
+          imsaak: String(raw?.Imsaak || ""),
+          sunrise: String(raw?.Sunrise || ""),
+          noon: String(raw?.Noon || ""),
+          sunset: String(raw?.Sunset || ""),
+          maghreb: String(raw?.Maghreb || ""),
+          midnight: String(raw?.Midnight || ""),
+        };
+        return new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=1800",
+            ...corsHeaders,
+          },
+        });
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ error: "خطا در دریافت اوقات شرعی از سرور آوینی" }),
+          {
+            status: 502,
+            headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+          }
+        );
+      }
     }
 
     // 3. اجرای مستقیم هوش مصنوعی روی ورکر در صورت تنظیم GEMINI_API_KEY در محیط Cloudflare

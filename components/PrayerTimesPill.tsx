@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Moon, RefreshCw, Sunrise, Sun, Sunset } from 'lucide-react';
 import { toPersianDigits } from '../utils/jalali';
-import { getTargetBaseUrl } from '../utils/resilientApi';
+import { getProxyUrl } from '../utils/resilientApi';
 import {
   CITY_LIST,
   formatShortPrayerTime,
@@ -98,38 +98,57 @@ const PrayerTimesPill: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const isStaticOrExt =
+      const isExtension =
         typeof window !== 'undefined' &&
-        (window.location.protocol === 'file:' ||
-          window.location.protocol === 'chrome-extension:' ||
-          window.location.hostname.endsWith('.github.io'));
+        (window.location.protocol === 'chrome-extension:' ||
+          window.location.protocol === 'file:');
+      const isStaticSite =
+        typeof window !== 'undefined' &&
+        window.location.hostname.endsWith('.github.io');
 
-      const endpoint = isStaticOrExt
-        ? `${getTargetBaseUrl()}/api/prayer-times?code=${encodeURIComponent(String(code))}`
-        : `/api/prayer-times?code=${encodeURIComponent(String(code))}`;
+      const workerBase = getProxyUrl().replace(/\/$/, '');
+      const candidates: string[] = isExtension
+        ? [
+            `http://prayer.aviny.com/api/prayertimes/${encodeURIComponent(String(code))}`,
+            `${workerBase}/api/prayer-times?code=${encodeURIComponent(String(code))}`,
+          ]
+        : isStaticSite
+        ? [`${workerBase}/api/prayer-times?code=${encodeURIComponent(String(code))}`]
+        : [
+            `/api/prayer-times?code=${encodeURIComponent(String(code))}`,
+            `${workerBase}/api/prayer-times?code=${encodeURIComponent(String(code))}`,
+          ];
 
-      const res = await fetch(endpoint, { signal: AbortSignal.timeout(9000) });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+      let normalized: PrayerTimesData | null = null;
+      for (const endpoint of candidates) {
+        try {
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
+          if (!res.ok) continue;
+          const json = await res.json();
+          const imsaak = String(json?.imsaak ?? json?.Imsaak ?? '');
+          const noon = String(json?.noon ?? json?.Noon ?? '');
+          if (!imsaak && !noon) continue;
+
+          normalized = {
+            cityCode: code,
+            cityName: String(json?.cityName ?? json?.CityName ?? city),
+            today: String(json?.today ?? json?.Today ?? ''),
+            todayQamari: String(json?.todayQamari ?? json?.TodayQamari ?? ''),
+            imsaak,
+            sunrise: String(json?.sunrise ?? json?.Sunrise ?? ''),
+            noon,
+            sunset: String(json?.sunset ?? json?.Sunset ?? ''),
+            maghreb: String(json?.maghreb ?? json?.Maghreb ?? ''),
+            midnight: String(json?.midnight ?? json?.Midnight ?? ''),
+            fetchedDateKey: todayDateKey(),
+          };
+          break;
+        } catch {}
       }
-      const json = await res.json();
-      if (!json?.imsaak && !json?.noon) {
-        throw new Error('Invalid prayer times payload');
-      }
 
-      const normalized: PrayerTimesData = {
-        cityCode: code,
-        cityName: json.cityName || city,
-        today: json.today || '',
-        todayQamari: json.todayQamari || '',
-        imsaak: json.imsaak || '',
-        sunrise: json.sunrise || '',
-        noon: json.noon || '',
-        sunset: json.sunset || '',
-        maghreb: json.maghreb || '',
-        midnight: json.midnight || '',
-        fetchedDateKey: todayDateKey(),
-      };
+      if (!normalized) {
+        throw new Error('Could not load prayer times');
+      }
 
       setData(normalized);
       writeCachedPrayerTimes(normalized);

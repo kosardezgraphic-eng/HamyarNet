@@ -13,7 +13,8 @@
     "unlimitedStorage"
   ],
   "host_permissions": [
-    "https://*/*"
+    "https://*/*",
+    "http://prayer.aviny.com/*"
   ],
   "action": {
     "default_title": "__MSG_appName__"
