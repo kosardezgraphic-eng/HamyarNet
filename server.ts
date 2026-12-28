@@ -2,7 +2,6 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -1232,280 +1231,131 @@ async function startServer() {
     }
   });
 
-  // Client-proxy POST endpoint for Gemini/DeepSeek chat to protect keys and prevent local browser failures
+  // AI Melli chat endpoint (https://github.com/amirabolfazle/ai_melli) — keyless, free
   app.post("/api/chat", async (req, res) => {
     try {
-      const { message, history, file, fileType, fileName, model } = req.body;
-      const isDeepSeek = model === "deepseek";
-      let fallbackTriggered = false;
+      const { message, history, file, fileType, fileName, temperature, systemMessage } =
+        req.body || {};
 
-      if (isDeepSeek) {
-        const deepseekKey = process.env.DEEPSEEK_API_KEY;
-        if (deepseekKey && deepseekKey.trim()) {
-          try {
-            console.log("Processing chat request with DeepSeek model...");
-            const systemInstruction = 
-              "شما دستیار هوشمند فارسی «همیارنت» بر پایه مدل دیپ‌سیک (DeepSeek) هستید. وظیفه شما پاسخ صبورانه، دقیق، کاربردی و مودبانه به پرسش‌های عمومی کاربران در زمینه‌های مختلف از جمله پژوهش، نگارش، برنامه‌نویسی، ترجمه، تحلیل فایل‌ها و راهنمای کارهای روزمره و خدمات آنلاین به زبان فارسی روان است.";
-
-            let ocrText = "";
-            if (file) {
-              let base64Data = file;
-              let mime = fileType || "image/png";
-              const commaIndex = file.indexOf(",");
-              if (commaIndex !== -1) {
-                base64Data = file.substring(commaIndex + 1);
-              }
-              const isTextFile = mime.startsWith("text/") || 
-                                 (fileName && (
-                                   fileName.endsWith(".txt") || 
-                                   fileName.endsWith(".csv") || 
-                                   fileName.endsWith(".json") || 
-                                   fileName.endsWith(".xml") || 
-                                   fileName.endsWith(".html") || 
-                                   fileName.endsWith(".css") || 
-                                   fileName.endsWith(".js") || 
-                                   fileName.endsWith(".ts") || 
-                                   fileName.endsWith(".tsx")
-                                 ));
-              if (isTextFile) {
-                ocrText = Buffer.from(base64Data, 'base64').toString('utf8');
-              } else {
-                ocrText = `[کاربر یک فایل غیرمتنی با نام "${fileName || "document"}" بارگذاری کرده است. چون مدل دیپ‌سیک متنی است، لطفاً به کاربر بگویید برای بررسی تصاویر حاصل از مدارک یا فایل‌های سنگین از مدل Multimodal گوگل یعنی جمنای (Gemini) استفاده کند.]`;
-              }
-            }
-
-            let formattedMessage = message || "";
-            if (ocrText && ocrText.trim()) {
-              formattedMessage = `[محتوای فایل ضمیمه شده "${fileName || "document.txt"}":\n----\n${ocrText}\n----]\n\nپرسش یا امور درخواستی کاربر درباره فایل: ${message || "این فایل را تحلیل، خلاصه یا ترجمه کنید."}`;
-            }
-
-            const apiMessages = [
-              { role: "system", content: systemInstruction }
-            ];
-
-            if (history && Array.isArray(history)) {
-              history.forEach((h: any) => {
-                if (h.role && h.text && h.text.trim()) {
-                  apiMessages.push({
-                    role: h.role === "user" ? "user" : "assistant",
-                    content: h.text
-                  });
-                }
-              });
-            }
-
-            apiMessages.push({
-              role: "user",
-              content: formattedMessage || "سلام"
-            });
-
-            console.log("Calling DeepSeek endpoint...");
-            const dResponse = await fetch("https://api.deepseek.com/chat/completions", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${deepseekKey.trim()}`
-              },
-              body: JSON.stringify({
-                model: "deepseek-chat",
-                messages: apiMessages,
-                temperature: 0.7
-              }),
-              signal: AbortSignal.timeout(45000)
-            });
-
-            if (dResponse.ok) {
-              const dData = await dResponse.json();
-              const deepseekReply = dData.choices?.[0]?.message?.content || "پاسخی از دیپ‌سیک دریافت نشد.";
-              return res.json({ text: deepseekReply });
-            } else {
-              const errText = await dResponse.text();
-              console.error("DeepSeek API responded with error:", dResponse.status, errText);
-              throw new Error(`خطای ارتباط با دیپ‌سیک (کد ${dResponse.status}): ${errText}`);
-            }
-          } catch (deepseekErr: any) {
-            console.error("DeepSeek API call failed. Falling back to Gemini...", deepseekErr);
-            fallbackTriggered = true;
-          }
-        } else {
-          console.warn("DeepSeek API key is missing. Falling back to Gemini...");
-          fallbackTriggered = true;
-        }
-      }
-
-      const geminiKey = process.env.GEMINI_API_KEY;
-      if (!geminiKey || !geminiKey.trim()) {
-        return res.status(500).json({
-          error: "کلید سرویس جمنای روی سرور پیکربندی نشده است. لطفاً در بخش Settings > Secrets کلید GEMINI_API_KEY را بررسی کنید.",
-        });
-      }
-
-      let ocrText = "";
-      const mediaBlocks: any[] = [];
-
-      if (file) {
-        let base64Data = String(file);
-        let mime = String(fileType || "image/png");
+      let attachedText = "";
+      if (file && typeof file === "string") {
+        let base64Data = file;
+        const mime = String(fileType || "");
         const commaIndex = base64Data.indexOf(",");
         if (commaIndex !== -1) {
-          const headerMatch = base64Data.match(/^data:([^;]+);base64,/);
-          if (headerMatch) mime = headerMatch[1];
           base64Data = base64Data.substring(commaIndex + 1);
         }
-
         const isTextFile =
           mime.startsWith("text/") ||
           (fileName &&
-            /\.(txt|csv|json|xml|html|css|js|ts|tsx|md)$/i.test(fileName));
-
+            /\.(txt|csv|json|xml|html|css|js|ts|tsx|md)$/i.test(String(fileName)));
         if (isTextFile) {
           try {
-            ocrText = Buffer.from(base64Data, "base64").toString("utf8");
+            attachedText = Buffer.from(base64Data, "base64").toString("utf8").slice(0, 12000);
           } catch {}
         }
-
-        if (!isTextFile || !ocrText) {
-          if (mime.startsWith("image/")) {
-            mediaBlocks.push({
-              type: "image",
-              mime_type: mime,
-              data: base64Data,
-            });
-          } else {
-            mediaBlocks.push({
-              type: "document",
-              mime_type: mime || "application/pdf",
-              data: base64Data,
-            });
-          }
-        }
       }
 
-      const DEFAULT_CF_WORKER_URL = "https://gemini-iran-proxy.kosardezgraphic.workers.dev";
+      const systemPrompt =
+        typeof systemMessage === "string" && systemMessage.trim()
+          ? systemMessage.trim()
+          : "شما دستیار هوشمند فارسی «همیارنت» مبتنی بر هوش مصنوعی ملی (AI Melli) هستید. وظیفه شما پاسخ دقیق، صبورانه، شفاف، خوش‌خوان و کاربردی به زبان فارسی روان و ساختاریافته است.";
 
-      const resolveSafeWorkerUrl = (candidate?: string): string => {
-        const fallback = (
-          process.env.CLOUDFLARE_WORKER_URL ||
-          process.env.VITE_GEMINI_PROXY_URL ||
-          DEFAULT_CF_WORKER_URL
-        )
-          .trim()
-          .replace(/\/$/, "");
-
-        if (!candidate || typeof candidate !== "string") return fallback;
-        try {
-          const parsed = new URL(candidate.trim());
-          const fallbackHost = new URL(fallback).hostname;
-          const isAllowedHost =
-            parsed.hostname === fallbackHost ||
-            parsed.hostname.endsWith(".workers.dev");
-          if (parsed.protocol === "https:" && isAllowedHost) {
-            return parsed.origin;
-          }
-        } catch {}
-        return fallback;
-      };
-
-      const cleanWorkerUrl = resolveSafeWorkerUrl(req.body?.workerUrl);
-
-      const ai = new GoogleGenAI({
-        apiKey: geminiKey.trim(),
-        httpOptions: {
-          baseUrl: cleanWorkerUrl,
-          headers: {
-            "User-Agent": "aistudio-build",
-            "x-target": "https://generativelanguage.googleapis.com",
-            "Target-URL": "https://generativelanguage.googleapis.com",
-            "x-upstream": "https://generativelanguage.googleapis.com",
-          },
-        },
-      });
-
-      const systemInstruction =
-        "شما دستیار هوشمند فارسی «همیارنت» مبتنی بر جمنای هستید. وظیفه شما پاسخ دقیق، صبورانه، شفاف و کاربردی به پرسش‌های کاربران در زمینه‌های پژوهش، نگارش، ترجمه، برنامه‌نویسی، تحلیل تصویر و اسناد (PDF و فایل متنی) و راهنمای امور روزمره به زبان فارسی روان و ساختاریافته است.";
-
-      let formattedMessage = String(message || "").trim();
-      if (ocrText && ocrText.trim()) {
-        formattedMessage = `[محتوای فایل ضمیمه "${fileName || "document.txt"}":\n----\n${ocrText}\n----]\n\nدرخواست کاربر: ${
-          formattedMessage || "این فایل را بررسی، تحلیل و خلاصه کن."
+      let userPrompt = String(message || "").trim();
+      if (attachedText.trim()) {
+        userPrompt = `[محتوای فایل ضمیمه "${fileName || "document.txt"}":\n----\n${attachedText}\n----]\n\nدرخواست کاربر: ${
+          userPrompt || "این فایل را بررسی، تحلیل و خلاصه کن."
         }`;
       }
-      if (!formattedMessage && mediaBlocks.length > 0) {
-        formattedMessage = "لطفاً این تصویر یا سند پیوست شده را تحلیل و بررسی کن و نکات مهم یا متن آن را به فارسی توضیح بده.";
-      }
 
-      // Build multi-turn input array cleanly for ai.interactions.create
-      const turns: any[] = [];
+      const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        { role: "system", content: systemPrompt },
+      ];
+
       if (Array.isArray(history)) {
         for (const h of history.slice(-14)) {
           if (h?.text && String(h.text).trim()) {
-            const textVal = String(h.text).trim();
-            if (h.role === "user") {
-              turns.push({ type: "user_input", content: [{ type: "text", text: textVal }] });
-            } else {
-              turns.push({ type: "model_output", content: [{ type: "text", text: textVal }] });
-            }
+            messages.push({
+              role: h.role === "user" ? "user" : "assistant",
+              content: String(h.text).trim(),
+            });
           }
         }
       }
 
-      const currentContent: any[] = [...mediaBlocks];
-      if (formattedMessage) {
-        currentContent.push({ type: "text", text: formattedMessage });
-      }
-
-      let interactionInput: any;
-      if (turns.length > 0) {
-        turns.push({ type: "user_input", content: currentContent });
-        interactionInput = turns;
-      } else if (mediaBlocks.length > 0) {
-        interactionInput = currentContent;
-      } else {
-        interactionInput = formattedMessage || "سلام";
-      }
-
-      const interaction = await ai.interactions.create({
-        model: "gemini-4-hydrogen",
-        input: interactionInput,
-        system_instruction: systemInstruction,
-        store: false,
+      messages.push({
+        role: "user",
+        content: userPrompt || "سلام",
       });
 
-      const replyText = interaction?.output_text?.trim();
+      const parsedTemp = Number(temperature);
+      const safeTemp = Number.isFinite(parsedTemp)
+        ? Math.min(2, Math.max(0, parsedTemp))
+        : 0.7;
+
+      const aiResp = await fetch("https://text.pollinations.ai/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "AI-Melli/1.0",
+        },
+        body: JSON.stringify({
+          messages,
+          model: "openai-fast",
+          temperature: safeTemp,
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+
+      if (aiResp.status === 402 || aiResp.status === 429) {
+        const retryAfter = Number(aiResp.headers.get("Retry-After")) || 45;
+        return res.status(429).json({
+          error: `محدودیت نرخ سرویس رایگان فعال شده است. لطفاً حدود ${retryAfter} ثانیه دیگر دوباره تلاش کنید.`,
+          retryAfter,
+        });
+      }
+
+      if (!aiResp.ok) {
+        const errBody = await aiResp.text().catch(() => "");
+        if (/invalid model or alias/i.test(errBody)) {
+          return res.status(503).json({
+            error:
+              "سرویس رایگان متنی Pollinations هم‌اکنون در سمت سرور خود با اختلال موقت تنظیمات مدل روبه‌رو است. لطفاً کمی بعد دوباره تلاش کنید.",
+          });
+        }
+        return res.status(502).json({
+          error: `خطا در ارتباط با سرویس هوش مصنوعی ملی (کد ${aiResp.status})`,
+        });
+      }
+
+      const raw = (await aiResp.text()).trim();
+      let replyText = raw;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          replyText =
+            parsed?.choices?.[0]?.message?.content ||
+            parsed?.content ||
+            parsed?.text ||
+            raw;
+        }
+      } catch {}
+
+      replyText = String(replyText || "").trim();
       if (!replyText) {
         return res.status(502).json({
-          error: "پاسخ متنی از مدل جمنای دریافت نشد. لطفاً دوباره تلاش کنید.",
+          error: "پاسخ متنی از سرویس هوش مصنوعی ملی دریافت نشد.",
         });
       }
 
       return res.json({
         text: replyText,
-        via: "cloudflare-worker",
-        workerUrl: cleanWorkerUrl,
+        via: "ai-melli",
       });
     } catch (chatError: any) {
-      console.error("Gemini Chat via Cloudflare Worker error:", chatError);
-      const rawErrMsg = chatError?.message || String(chatError);
-      const errMsg = rawErrMsg
-        .replace(/AIza[A-Za-z0-9_-]{10,}/g, "[REDACTED]")
-        .replace(/AQ\.[A-Za-z0-9._-]{10,}/g, "[REDACTED]")
-        .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
-      const isLeakedOrAuth =
-        errMsg.includes("leaked") ||
-        errMsg.includes("API key") ||
-        errMsg.includes("API_KEY_INVALID") ||
-        errMsg.includes("PERMISSION_DENIED") ||
-        chatError?.status === 403 ||
-        (chatError?.status === 400 && /key/i.test(errMsg));
-
-      const statusCode =
-        chatError?.status === 403 ? 403 : chatError?.status === 400 ? 400 : 500;
-
-      return res.status(statusCode).json({
-        error: isLeakedOrAuth
-          ? "ارتباط با ورکر کلادفلر برقرار شد، اما کلید API جمنای روی سرور نامعتبر یا مسدود شده است. لطفاً کلید معتبر جدید را در بخش Settings > Secrets با نام GEMINI_API_KEY جایگزین کنید."
-          : `خطا در ارتباط با هوش مصنوعی از طریق ورکر کلادفلر: ${errMsg}`,
-        details: errMsg,
+      console.error("AI Melli chat error:", chatError?.message || chatError);
+      return res.status(500).json({
+        error: "خطا در برقراری ارتباط با سرویس هوش مصنوعی ملی. لطفاً دوباره تلاش کنید.",
       });
     }
   });
