@@ -490,3 +490,92 @@ button {
     scrollbar-width: none;
 }
 
+
+
+/* Native Android layout: retain shared React features while adapting navigation
+   and scrolling to a phone viewport and system safe areas. */
+html.capacitor-native,
+html.capacitor-native body,
+html.capacitor-native #root {
+  min-height: 100%;
+  height: 100%;
+}
+
+html.capacitor-native body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.capacitor-native .mobile-app-shell {
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+html.capacitor-native .mobile-app-header {
+  padding-top: calc(0.65rem + env(safe-area-inset-top));
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+html.capacitor-native .mobile-app-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  justify-content: flex-start;
+  padding: 0.75rem 0.75rem calc(5.5rem + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+}
+
+html.capacitor-native .mobile-app-main::-webkit-scrollbar {
+  display: none;
+}
+
+html.capacitor-native .mobile-app-main > div {
+  max-width: 100%;
+}
+
+html.capacitor-native .mobile-app-main [class*="h-[calc(100dvh-175px)]"] {
+  height: auto !important;
+  min-height: min(68dvh, 34rem) !important;
+  overflow: visible;
+}
+
+html.capacitor-native .mobile-app-nav {
+  bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  width: calc(100vw - 1rem);
+  max-width: 34rem;
+  padding: 0.4rem 0.3rem;
+  border-radius: 1.35rem;
+}
+
+html.capacitor-native .mobile-app-nav > div > button {
+  min-width: 0;
+  min-height: 3.2rem;
+  gap: 0.2rem;
+  padding: 0.35rem 0.1rem;
+}
+
+html.capacitor-native .mobile-app-nav > div > button span {
+  font-size: 0.58rem;
+  line-height: 1.1;
+}
+
+html.capacitor-native button,
+html.capacitor-native a,
+html.capacitor-native input,
+html.capacitor-native textarea,
+html.capacitor-native select {
+  touch-action: manipulation;
+}
+
+@media (max-width: 380px) {
+  html.capacitor-native .mobile-app-nav > div > button span {
+    font-size: 0.52rem;
+  }
+  html.capacitor-native .mobile-app-nav > div > button svg {
+    width: 15px;
+    height: 15px;
+  }
+}
