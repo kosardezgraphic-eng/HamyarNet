@@ -26,16 +26,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          bun-version: latest
+          node-version: '22'
 
       - name: Install dependencies
-        run: bun install
+        run: npm install --no-package-lock
 
       - name: Build application
-        run: bun run build
+        run: npm run build
 
       - name: Assemble Chrome extension package
         shell: bash

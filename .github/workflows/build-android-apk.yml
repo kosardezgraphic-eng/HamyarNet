@@ -33,21 +33,21 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          bun-version: latest
+          node-version: '22'
 
       - name: Install dependencies
-        run: bun install
+        run: npm install --no-package-lock
 
       - name: Build shared web application
-        run: bun run build:web
+        run: npm run build:web
 
       - name: Generate Android project and sync web assets
         run: |
-          bunx cap add android
-          bunx cap sync android
+          npx cap add android
+          npx cap sync android
 
       - name: Build debug APK
         working-directory: android
