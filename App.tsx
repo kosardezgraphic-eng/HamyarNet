@@ -330,12 +330,12 @@ const App: React.FC = () => {
   return (
     <div
       dir="rtl"
-      className={`min-h-dvh w-full relative flex flex-col font-[Vazirmatn] transition-colors duration-300 ${
+      className={`mobile-app-shell min-h-dvh w-full relative flex flex-col font-[Vazirmatn] transition-colors duration-300 ${
         resolvedMode === 'dark' ? 'theme-dark dark text-white' : 'theme-light text-[#172144]'
       }`}
     >
       {/* Top Corner Header */}
-      <header className="w-full max-w-[1440px] mx-auto px-4 md:px-7 pt-3 md:pt-4 flex items-center justify-between relative z-30 shrink-0">
+      <header className="mobile-app-header w-full max-w-[1440px] mx-auto px-4 md:px-7 pt-3 md:pt-4 flex items-center justify-between relative z-30 shrink-0">
         <button
           type="button"
           onClick={() => setActiveTab(0)}
@@ -404,7 +404,7 @@ const App: React.FC = () => {
       </header>
 
       {/* Active Workspace View */}
-      <main className="flex-1 w-full px-4 md:px-7 pt-2 pb-24 flex flex-col justify-center relative z-20">
+      <main className="mobile-app-main flex-1 w-full px-4 md:px-7 pt-2 pb-24 flex flex-col justify-center relative z-20">
         {activeTab === 0 && (
           <HomeDashboard
             onOpenSites={() => setActiveTab(1)}
@@ -694,7 +694,7 @@ const App: React.FC = () => {
       {/* Floating Bottom 7-Tab Pill Dock */}
       <nav
         aria-label="منوی اصلی"
-        className="fixed bottom-3.5 md:bottom-4 left-1/2 -translate-x-1/2 z-[400] w-[min(820px,calc(100vw-20px))] rounded-full bg-white/82 dark:bg-slate-900/85 backdrop-blur-2xl border border-white/90 dark:border-white/15 shadow-[0_12px_38px_rgba(30,41,82,0.18)] px-2 md:px-4 py-1.5"
+        className="mobile-app-nav fixed bottom-3.5 md:bottom-4 left-1/2 -translate-x-1/2 z-[400] w-[min(820px,calc(100vw-20px))] rounded-full bg-white/82 dark:bg-slate-900/85 backdrop-blur-2xl border border-white/90 dark:border-white/15 shadow-[0_12px_38px_rgba(30,41,82,0.18)] px-2 md:px-4 py-1.5"
       >
         <div className="grid grid-cols-7 items-center divide-x divide-x-reverse divide-slate-400/25 dark:divide-white/10">
           {dockItems.map((item) => {
